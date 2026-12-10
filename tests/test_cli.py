@@ -372,6 +372,10 @@ def test_bad_line_in_another_band_does_not_block_this_band(tmp_path):
     path = tmp_path / "answers.jsonl"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert play("--band", "1", "--answers", str(path), typed="")[0] == 0
+    # English -> pinyin reads every band for synonyms; it mustn't block band 1 either
+    # (code review, 2026-12-10).
+    english = ("--mode", "english_pinyin", "--answers", str(path))
+    assert play("--band", "1", *english, typed="")[0] == 0
     code, out = play("--band", "3", "--answers", str(path), typed="")
     assert code == 1
     assert "Can't build a quiz" in out

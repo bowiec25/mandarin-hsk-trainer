@@ -11,7 +11,7 @@
 2. **`english_pinyin`** shows up to 4 meanings, leaving out any that give the pinyin away ("mama"). It is its own skill, `recall`, with its own boxes: producing a word is harder than recognising it.
 3. **Tones are optional, but a tone you type must be right.** `gaoxing`, `gao1xing4` and `gāo xìng` all count; `ü` can be typed `v`. No typo forgiveness (one letter is another syllable).
 4. **No judge:** code can check pinyin (ADR 0002). `recall.py` lists the accepted spellings and the generic grader compares.
-5. **A word that fits the same English counts** (happy: 高兴 or 开心): same first meaning, or two shown meanings in common, from any band. The result then says which word was asked.
+5. **A word that fits the same English counts** (happy: 高兴 or 开心): at least two shown meanings in common, from any band (the same first meaning alone let 次 pass for 时候, both "time"; tightened after code review). A bad answers line in another band only drops the synonyms from that band. The result then says which word was asked.
 
 ## Why / alternatives considered
 - **Tones required:** slower to type, and it fails people who know the word. The right tones are always shown after.

@@ -75,3 +75,12 @@ def test_a_word_that_fits_the_same_english_counts(recall):
     assert right(recall["高兴"], "kaixin")
     assert "开心" in recall["高兴"].fields["also"]
     assert recall["绿茶"].fields["also"] == ""
+
+
+@pytest.mark.parametrize(
+    ("word", "other"), [("时候", "次"), ("时候", "遍"), ("冷", "感冒")]
+)
+def test_the_same_first_meaning_alone_is_not_a_synonym(recall, word, other):
+    """Code review, 2026-12-10: "time" is 时候 and 次 (three times); typing cì for 时候
+    must not count."""
+    assert other not in recall[word].fields["also"]

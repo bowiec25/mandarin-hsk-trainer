@@ -81,12 +81,12 @@ def recall_cards(cards: list[Card], everyone: list[Card]) -> list[Card]:
 
 
 def _fits(mine: str, other: str, english: dict[str, dict[str, None]]) -> bool:
-    """Could the same English mean both words (happy: 高兴, 开心)? The same first
-    meaning, or at least two of the shown ones in common."""
+    """Could the same English mean both words (happy: 高兴, 开心)? At least two of the
+    shown meanings in common. The same first meaning alone isn't enough: "time" is
+    时候 (a moment) and 次 (three times), so 次 would pass for 时候."""
     if mine == other:
         return False
-    a, b = english[mine], english[other]
-    return next(iter(a)) == next(iter(b)) or len(a.keys() & b.keys()) >= 2
+    return len(english[mine].keys() & english[other].keys()) >= 2
 
 
 def _recall_card(card: Card, synonyms: list[Card]) -> Card:

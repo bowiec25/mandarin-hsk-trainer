@@ -490,7 +490,10 @@ def build_quiz(
         in_band = [c for c in all_cards if c.level == options.band]
         playable = with_answers(in_band, files.answers)
         if recalling:  # a word from any band can fit the same English
-            everyone = with_answers(all_cards, files.answers)
+            try:
+                everyone = with_answers(all_cards, files.answers)
+            except (ValidationError, ValueError):  # a bad line in another band
+                everyone = playable  # mustn't block this band: its own words only
             playable = recall_cards(playable, everyone)
         store: ProgressStore | None = None
         weights = None
