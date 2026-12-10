@@ -11,6 +11,7 @@ import pytest
 from hsk_trainer.quiz_setup import (
     CARDS_FILE,
     NOT_MARKED,
+    SENTENCES_FILE,
     QuizFiles,
     QuizOptions,
     build_quiz,
@@ -46,8 +47,14 @@ def files_with(tmp_path, ids):
     assert len(lines) == len(ids)
     cards = tmp_path / "cards.jsonl"
     cards.write_text("".join(lines), encoding="utf-8")
+    # A copy of the bank without NO_SENTENCE: playing adds sentences to the real one.
+    bank = tmp_path / "bank.jsonl"
+    rows = SENTENCES_FILE.read_text(encoding="utf-8").splitlines(keepends=True)
+    kept = [row for row in rows if json.loads(row)["id"] not in NO_SENTENCE]
+    bank.write_text("".join(kept), encoding="utf-8")
     return QuizFiles(
         cards=cards,
+        sentences=bank,
         seen=tmp_path / "seen.json",
         progress=tmp_path / "progress.db",
         judge_cache=tmp_path / "judge_cache.jsonl",
@@ -249,10 +256,42 @@ def test_sentence_mode_shows_the_sentence_and_its_english_after(tmp_path):
     quiz = started(tmp_path, ["爱", "边"], mode="char_sentence")
     assert len(quiz.view.sentence) == 1 and "爱" in quiz.view.sentence[0]
     quiz.submit(right_answer(quiz), "爱")
-    assert quiz.result.after[0].startswith("= ")
+    word, pinyin, english = quiz.result.after  # the sentence itself is on screen
+    assert word == "爱 (ài)" and "ài" in pinyin and english.startswith("= ")
     quiz.next("爱")
     assert quiz.view.sentence == []
     assert quiz.view.notes == ["no example sentence yet for this word"]
+
+
+def test_char_mode_shows_the_pinyin_and_a_sentence_after_the_answer(tmp_path):
+    quiz = started(tmp_path, ["爱", "边"])
+    assert not quiz.files.seen.exists()  # nothing fetched while you answer
+    quiz.submit("", "爱")  # "I don't know"
+    word, hanzi, pinyin, english = quiz.result.after
+    assert word == "爱 (ài)" and "爱" in hanzi and "ài" in pinyin
+    assert english.startswith("= ")
+    quiz.next("爱")
+    quiz.submit("x", "边")
+    assert quiz.result.after[-1] == "(no example sentence yet for this word)"
+
+
+def test_english_to_pinyin_has_its_own_boxes_and_no_judge(tmp_path):
+    quiz = started(tmp_path, ["爱", "八"], mode="english_pinyin", judge=True)
+    assert quiz.view.ask_for == "in pinyin"
+    assert quiz.view.shown == ["love; like; be fond of; affection"]
+    quiz.submit("ai4", "爱")
+    assert quiz.result.right and quiz.result.after[0] == "爱 (ài)"
+    assert saved(quiz, "recall")["爱"].box == 2 and saved(quiz, "recognise") == {}
+    quiz.next("爱")
+    quiz.submit("ba2", "八")  # the judge would have been asked: it isn't
+    assert (quiz.result.headline, quiz.result.details) == ("❌ bā", [])
+
+
+def test_a_synonyms_pinyin_counts_and_says_which_word_it_was(tmp_path):
+    quiz = started(tmp_path, ["爱", "喜欢"], mode="english_pinyin")
+    quiz.submit("xihuan", "爱")
+    assert quiz.result.right
+    assert "this one was 爱" in quiz.result.after[1]
 
 
 # --- translate modes ------------------------------------------------------------------

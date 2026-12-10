@@ -510,3 +510,71 @@ def test_now_not_a_datetime_raises_type_error(bad):
 def test_schedule_value_not_a_datetime_raises_type_error(bad):
     with pytest.raises(TypeError):
         deal(3, {"france": bad})
+
+
+# --- Weights (ADR 0017): a random draw, skewed ------------------------------------
+
+
+def weighted(n, weights, seed=1, levels=None):
+    return ids(
+        block.build_deck(
+            make_cards(), COUNTRY, n, levels=levels, seed=seed, weights=weights
+        )
+    )
+
+
+def test_a_heavy_card_comes_up_about_as_often_as_its_weight_says():
+    """10 cards, 3 picked: weight 1 -> ~30% of decks; weight 3 -> roughly twice that."""
+    runs = 2000
+    heavy = sum("peru" in weighted(3, {"peru": 3.0}, seed=s) for s in range(runs))
+    plain = sum("peru" in weighted(3, {}, seed=s) for s in range(runs))
+    assert 0.25 < plain / runs < 0.35
+    assert 0.55 < heavy / runs < 0.75
+
+
+def test_every_card_can_still_come_up():
+    seen = {
+        c for s in range(300) for c in weighted(3, {"peru": 3.0, "laos": 3.0}, seed=s)
+    }
+    assert seen == {c[0] for c in CAPITALS}
+
+
+def test_weights_deal_n_cards_without_repeats_at_the_levels():
+    deck = weighted(4, {"peru": 3.0, "spain": 2.5}, levels=[1, 2])
+    assert len(deck) == len(set(deck)) == 4
+    assert {lvl for cid, *_, lvl in CAPITALS if cid in deck} <= {1, 2}
+
+
+def test_no_or_unit_weights_are_the_plain_shuffle():
+    plain = ids(block.build_deck(make_cards(), COUNTRY, 5, seed=3))
+    assert weighted(5, {}, seed=3) == plain
+    assert weighted(5, {"peru": 1, "ghost": 9.0}, seed=3) == plain
+
+
+def test_same_seed_same_weighted_deck():
+    assert weighted(5, {"peru": 3.0}, seed=7) == weighted(5, {"peru": 3.0}, seed=7)
+
+
+def test_weights_and_schedule_together_raise():
+    with pytest.raises(ValueError, match="not both"):
+        deal(3, {}, weights={})
+
+
+@pytest.mark.parametrize(
+    ("bad", "error"),
+    [
+        (0, ValueError),
+        (-1, ValueError),
+        (float("nan"), ValueError),
+        (float("inf"), ValueError),
+        ("3", TypeError),
+        (True, TypeError),
+    ],
+)
+def test_bad_weight_for_a_pool_card_raises(bad, error):
+    with pytest.raises(error, match="peru"):
+        weighted(3, {"peru": bad})
+
+
+def test_bad_weight_outside_the_pool_is_ignored():
+    assert len(weighted(2, {"peru": -1}, levels=[1])) == 2

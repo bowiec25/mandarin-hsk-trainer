@@ -61,7 +61,8 @@ def test_word_quiz_has_the_deck_the_word_judge_and_a_saver(files, capsys):
     )
     assert hsk.judge.subject == JUDGE_SUBJECT
     assert "rubric" not in hsk.judge.kwargs
-    assert hsk.saver is not None and hsk.sentences is None and hsk.prepare is None
+    assert hsk.saver is not None and hsk.prepare is None
+    assert hsk.sentences.fields == []  # a sentence only after the answer (ADR 0016)
     assert isinstance(hsk.session(), QuizSession)
     assert capsys.readouterr().out == ""  # the setup prints nothing
 

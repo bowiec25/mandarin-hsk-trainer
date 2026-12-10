@@ -48,6 +48,7 @@ class QuestionView:
     sentence: list[str]  # sentence modes: the example under the word (hanzi, pinyin)
     notes: list[str]  # e.g. "skipped 杯子: no example sentence yet"
     intro: list[str] = field(default_factory=list)  # the first question only
+    ask_for: str = "in English"  # what to type
 
 
 @dataclass(frozen=True)
@@ -115,10 +116,9 @@ class WebQuiz:
             self.intro.append(
                 f"Only {count} band-{options.band} words, so the quiz has {count}."
             )
-        prepare = self._translate if hsk.translating and hsk.sentences else None
+        prepare = self._translate if hsk.translating else None
         self._session = hsk.session(judge=hsk.judge, prepare=prepare)
-        if hsk.sentences is not None:
-            hsk.sentences.start()
+        hsk.sentences.start()
         self._advance()
 
     def submit(self, typed: str, card_id: str) -> None:
@@ -196,7 +196,6 @@ class WebQuiz:
         """The engine's `prepare` in translate modes: the shared one, keeping every
         note (several words in a row can be skipped before the next question)."""
         part = self._hsk_now.sentences
-        assert part is not None
         ready = part.translate(question)
         if part.note:
             self._notes.append(part.note)
@@ -213,8 +212,8 @@ class WebQuiz:
         sentence: list[str] = []
         try:
             question = session.current  # translate modes: prepare runs here, once
-            if question is not None and hsk.sentences and not hsk.translating:
-                part = hsk.sentences
+            part = hsk.sentences
+            if question is not None and part.fields and not hsk.translating:
                 found = part.fetch(question)
                 if part.note:
                     self._notes.append(part.note)
@@ -238,6 +237,7 @@ class WebQuiz:
             sentence=sentence,
             notes=self._notes,
             intro=self.intro if not self._intro_shown else [],
+            ask_for="in pinyin" if hsk.mode.answer_from == "field" else "in English",
         )
         self._notes, self._intro_shown = [], True
         self.phase = "asking"
@@ -251,12 +251,10 @@ class WebQuiz:
         hsk = self._hsk_now
         warning = self._save(attempt)
         headline, details = describe(attempt, hsk.translating)
-        after: list[str] = []
-        if hsk.sentences is not None:
-            if hsk.translating:  # with the English: the mark screen has gone
-                after = hsk.sentences.after_translation()
-            elif hsk.sentences.current is not None:
-                after = [f"= {hsk.sentences.current.english}"]
+        if hsk.translating:  # with the English: the mark screen has gone
+            after = hsk.sentences.after_translation()
+        else:
+            after = hsk.sentences.after_word(attempt)
         self._waiting, self.marking = None, None
         self.result = ResultView(
             card_id=attempt.question.card_id,
@@ -272,8 +270,7 @@ class WebQuiz:
     def _finish(self, warning: str | None = None) -> None:
         hsk, session = self._hsk_now, self._quiz
         notes = list(self._notes)
-        if hsk.sentences is not None:
-            notes += hsk.sentences.finish()
+        notes += hsk.sentences.finish()
         assert self.options is not None
         # The intro if no question showed it (all skipped), then the notes (the last
         # skips, late sentences), as the terminal shows them.

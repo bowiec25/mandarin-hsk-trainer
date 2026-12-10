@@ -51,7 +51,7 @@ with st.sidebar:
         value=True,
         key="live",
         disabled=running,
-        help="Sentence modes: new sentences from Claude as you play (online).",
+        help="New example sentences from Claude as you play (online).",
     )
     save = st.checkbox(
         "Save progress",
@@ -96,13 +96,13 @@ elif quiz.view is not None and quiz.phase in ("asking", "own_mark", "result"):
     if quiz.phase == "asking":
         with st.form(f"answer-{view.number}", clear_on_submit=True):
             typed = st.text_input(
-                "Your answer (in English)",
+                f"Your answer ({view.ask_for})",
                 key=f"typed-{view.number}",
                 autocomplete="off",  # the browser mustn't suggest your old answers
             )
             checked = st.form_submit_button("Check", type="primary")
         if checked:
-            with st.spinner("Checking (the Claude judge can take a few seconds)…"):
+            with st.spinner("Checking (Claude can take a few seconds)…"):
                 quiz.submit(typed, view.card_id)
             st.rerun()
 

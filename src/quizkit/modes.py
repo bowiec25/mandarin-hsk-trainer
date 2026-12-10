@@ -19,8 +19,10 @@ class Mode(BaseModel):
     # Where the expected answer comes from (ADR 0012): the card's own answers, or
     # the English of a sentence found as each question is asked. build_question
     # always uses the card; for "sentence" the front end swaps the answer in through
-    # the engine's `prepare` hook (the HSK CLI does).
-    answer_from: Literal["card", "sentence"] = "card"
+    # the engine's `prepare` hook (the HSK CLI does). "field" = the card asked the
+    # other way round (ADR 0016): the answer is one of its fields, so the quiz builds
+    # the deck from turned-round cards.
+    answer_from: Literal["card", "sentence", "field"] = "card"
     # Which skill this mode practises (ADR 0013): progress is kept per card and
     # skill, so modes that test the same thing share one Leitner box.
     skill: str = Field(default="default", min_length=1)
