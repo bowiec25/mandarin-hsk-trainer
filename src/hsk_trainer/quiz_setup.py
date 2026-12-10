@@ -134,7 +134,7 @@ class QuizOptions:
     seed: int | None = None
     judge: bool = True  # ask Claude about answers the list misses
     live: bool = True  # new sentences from Claude as you play
-    save: bool = True  # save answers + boxes, deal due words first
+    save: bool = True  # save answers + boxes; missed words come up more (ADR 0017)
 
 
 @dataclass(frozen=True)
@@ -529,7 +529,7 @@ def build_quiz(
     before_asking: Callable[[], None] | None = None,
     before_writing: Callable[[], None] | None = None,
 ) -> HskQuiz:
-    """Load the cards, deal the deck (due words first), and set up the judge, the
+    """Load the cards, deal the deck (a weighted draw, ADR 0017), and set up the judge, the
     sentence part and saving. Raises SetupError with the lines to show.
 
     `judge_class` is the judge to build (a fake in tests); `before_asking` /
