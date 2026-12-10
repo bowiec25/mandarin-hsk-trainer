@@ -782,3 +782,15 @@ quiz_setup.py   shared: build a quiz, what to say about an answer, the stats num
 - **After hand-testing, commit files by name** (never `git add -A`): playing writes live sentences into the committed bank.
 - 1320 tests (was 1148).
 
+## After v1: show everything after, and English → pinyin (2026-12-09, ADR 0016)
+
+1. **After any word answer you see what was hidden:** pinyin, a sentence, its pinyin and English. `SentencePart.after_word` in `quiz_setup.py`, so the terminal and the web page say the same.
+2. **New mode `english_pinyin`.** `recall.py` turns a word card round: English shown, every accepted way to type the pinyin as the answers. The grader didn't change.
+3. **Two test traps found:** a test that starts the program separately isn't covered by the fake Claude, so it made 2 real calls and wrote to the real bank (undone; it now uses `--no-live`). And 3 web tests broke because playing had grown the real bank; they now use their own copy.
+
+## After v1: a random deck, skewed towards misses (2026-12-10, ADR 0017)
+
+1. **Why:** box 1 waited 0 days and due words were dealt first, so misses filled every quiz and words you got right hardly came back (on 2026-12-10: 61 wrong first time, 46 seen again; 51 right first time, only 19 seen again).
+2. **`deck_builder` takes `weights`** (card id -> weight): a weighted draw without repeats (Efraimidis-Spirakis: each card gets a random key, heavier cards tend to get higher keys, the top `n` win). All weights 1 = the old plain shuffle.
+3. **The HSK quiz gives box-1 words weight 3** (`MISSED_WEIGHT` in `quiz_setup.py`, one setting to tune). Boxes still move and show in stats; they no longer decide what comes next.
+4. **Block review: ✅ ready.** Two small fixes taken: the SPEC's summary lines now mention weights, and the key is `log(u) / weight` (same order, but a tiny weight can't round to 0).5. **Code review (`/code-review`, 3 findings):** (a) the synonym rule was too loose: the same first meaning alone made 次 cì count for 时候 ("time"); now 2 shown meanings in common are needed (418 word pairs instead of 648; a few fair pairs like 二 / 两 are lost, and a false ❌ shows you the right pinyin while a false ✅ would move the box quietly). (b) A bad answers line in another band blocked `english_pinyin`: now it only loses that band's synonyms. (c) "A broken bank stops every word mode": kept on purpose, it is ADR 0016's stated consequence.

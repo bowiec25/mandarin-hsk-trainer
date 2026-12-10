@@ -22,6 +22,8 @@
 | [0013](0013-progress-and-leitner-boxes.md) | Progress saved per word and skill (SQLite); Leitner boxes (5, waits 0/1/3/7/21 days) decide which words come next; `hsk stats` | Accepted |
 | [0014](0014-web-ui-streamlit-shared-setup.md) | A Streamlit web quiz (quiz + stats), on one shared HSK setup used by the terminal and the web; the engine takes your own mark after an answer | Accepted |
 | [0015](0015-sentence-audits-act-without-a-human-gate.md) | Sentence audits act on their own: whatever the `data-auditor` flags (or is unsure about) is removed, with a dated report; nobody approves sentences | Accepted |
+| [0016](0016-show-everything-after-and-english-to-pinyin.md) | After every word answer, show the pinyin and a sentence; new `english_pinyin` mode (tones optional, synonyms count, own boxes) | Accepted |
+| [0017](0017-weighted-random-deck.md) | A random deck from the whole band, a word you missed last time 3x as likely; boxes kept for stats only | Accepted |
 
 ## Template
 ```markdown

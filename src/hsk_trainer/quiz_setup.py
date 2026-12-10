@@ -29,9 +29,10 @@ from hsk_trainer.blocks.sentence_writer import (
     SentenceFileError,
 )
 from hsk_trainer.modes import HSK_MODES
+from hsk_trainer.recall import readings, recall_cards, typed_forms
 from quizkit.blocks.deck_builder import build_deck
 from quizkit.blocks.engine import Attempt, QuizResult, QuizSession
-from quizkit.blocks.grader import GradeSettings, clean
+from quizkit.blocks.grader import GradeSettings, clean, grade
 from quizkit.blocks.judge import GIST_MAX_CHARS, GIST_RUBRIC, ClaudeJudge
 from quizkit.blocks.leitner import DEFAULT_RULE
 from quizkit.blocks.progress_store import ProgressFileError, ProgressStore
@@ -48,9 +49,14 @@ JUDGE_CACHE = ROOT / "data" / "judge_cache.jsonl"  # gitignored: verdicts, not s
 PROGRESS_FILE = ROOT / "data" / "progress.db"  # gitignored: your own progress
 RULE = DEFAULT_RULE  # the Leitner boxes: the quiz moves cards by it, stats shows it
 SETTINGS = GradeSettings()
+# How much likelier a word is to come up if you got it wrong last time (box 1). Every
+# other word, new or known, is equally likely: a random draw (ADR 0017).
+MISSED_WEIGHT = 3.0
 # Sentences: no typo forgiveness. A 1-2 letter change can flip the meaning
 # ("I don't like" -> "I do like"); near-misses go to the gist judge instead.
 TRANSLATE_SETTINGS = GradeSettings(allow_typos=False)
+# Pinyin: one letter makes another word, and "an" is a syllable, not an article.
+RECALL_SETTINGS = GradeSettings(allow_typos=False, ignore_leading=())
 # The only HSK part of the judge: what the quiz is about (ADR 0007).
 JUDGE_SUBJECT = (
     "Chinese vocabulary for learners of HSK 3.0, bands 1-3. The learner sees a "
@@ -204,6 +210,8 @@ def describe(attempt: Attempt, translating: bool) -> tuple[str, list[str]]:
         return _accepted(verdict), []
     if translating:
         return "❌", _why_not(verdict, word=False)
+    if HSK_MODES[attempt.question.mode].answer_from == "field":
+        return f"❌ {attempt.question.accepted_answers[0]}", []  # not every spelling
     answers = list(shown.values())
     more = " …" if len(answers) > SHOW_ANSWERS else ""
     return f"❌ {'; '.join(answers[:SHOW_ANSWERS])}{more}", _why_not(verdict, word=True)
@@ -239,7 +247,9 @@ class SentencePart:
         cards: dict[str, Card] | None = None,
     ) -> None:
         self.live = live
-        self.fields = fields  # which of SENTENCE_FIELDS the mode shows, in order
+        # Which of SENTENCE_FIELDS the mode shows, in order. None of them = the
+        # sentence only comes after the answer (ADR 0016).
+        self.fields = fields
         self.questions = questions
         self.cards = cards or {}  # for the word line after a translation
         self.current: Sentence | None = None
@@ -304,6 +314,36 @@ class SentencePart:
             lines.append(
                 f"word: {card.fields['hanzi']} ({card.fields['pinyin']}) = {meaning}"
             )
+        return lines
+
+    def after_word(self, attempt: Attempt) -> list[str]:
+        """After a word answer, right or wrong: whatever the question hid (ADR 0016).
+        The word with its pinyin, then its sentence, the pinyin and the English. If
+        the question had no sentence, this is what fetches it."""
+        question = attempt.question
+        lines = []
+        card = self.cards.get(question.card_id)
+        if card is not None and not {"hanzi", "pinyin"} <= question.shown.keys():
+            lines.append(f"{card.fields['hanzi']} ({' / '.join(readings(card))})")
+            if attempt.correct and card.fields.get("also"):  # English -> pinyin
+                own = [f for r in readings(card) for f in typed_forms(r)]
+                if not grade(attempt.typed, own, RECALL_SETTINGS).correct:
+                    lines.append(
+                        f"your word fits too; this one was {card.fields['hanzi']} "
+                        f"(also possible: {card.fields['also']})"
+                    )
+        if not self.fields:
+            self.fetch(question)
+            if self.note:
+                lines.append(f"({self.note})")
+            if self.current is None:
+                lines.append(f"({NO_SENTENCE})")
+        if self.current is not None:
+            if "sentence" not in self.fields:
+                lines.append(self.current.hanzi)
+            if "sentence_pinyin" not in self.fields:
+                lines.append(self.current.pinyin)
+            lines.append(f"= {self.current.english}")
         return lines
 
     def finish(self) -> list[str]:
@@ -379,13 +419,13 @@ class HskQuiz:
     translating: bool  # whole sentences: the answer is the sentence's English
     settings: GradeSettings
     judge: Judge | None  # Claude (word or gist rubric), or None when it's off
-    sentences: SentencePart | None  # the sentence modes and translate modes
+    sentences: SentencePart  # in the question, or (other word modes) after it
     saver: Saver | None  # None with save off
 
     @property
     def prepare(self) -> Callable[[Question], Question | None] | None:
         """The engine's `prepare` (translate modes: the word becomes its sentence)."""
-        return self.sentences.translate if self.translating and self.sentences else None
+        return self.sentences.translate if self.translating else None
 
     def session(
         self,
@@ -437,42 +477,53 @@ def build_quiz(
     # A translate mode's deck is of word questions, turned into sentences one by one.
     on_card = [f for f in wanted.show if f not in from_bank] or ["hanzi"]
     shown = Mode(name=wanted.name, show=on_card, skill=wanted.skill)
-    settings = TRANSLATE_SETTINGS if translating else SETTINGS
-    sentences: SentencePart | None = None
+    recalling = wanted.answer_from == "field"  # English -> pinyin (ADR 0016)
+    settings = SETTINGS
+    if translating:
+        settings = TRANSLATE_SETTINGS
+    elif recalling:
+        settings = RECALL_SETTINGS
     saver: Saver | None = None
     try:
         all_cards = load_cards(files.cards)
         # Only this band's cards: a bad line in another band doesn't block this quiz.
         in_band = [c for c in all_cards if c.level == options.band]
         playable = with_answers(in_band, files.answers)
+        if recalling:  # a word from any band can fit the same English
+            try:
+                everyone = with_answers(all_cards, files.answers)
+            except (ValidationError, ValueError):  # a bad line in another band
+                everyone = playable  # mustn't block this band: its own words only
+            playable = recall_cards(playable, everyone)
         store: ProgressStore | None = None
-        schedule = None
-        if options.save:  # due words first, then new ones (ADR 0013)
-            schedule = {}
-            if files.progress.exists():  # a first quiz makes it once the quiz is ready
-                store = ProgressStore(files.progress)
-                schedule = {cid: b.due for cid, b in store.boxes(wanted.skill).items()}
+        weights = None
+        if options.save and files.progress.exists():  # skewed to misses (ADR 0017)
+            store = ProgressStore(files.progress)  # (a first quiz makes the file)
+            weights = {
+                cid: MISSED_WEIGHT
+                for cid, b in store.boxes(wanted.skill).items()
+                if b.box == 1
+            }
         questions = build_deck(
             playable,
             shown,
             options.n,
             levels=[options.band],
             seed=options.seed,
-            schedule=schedule,
+            weights=weights,
         )
         # The bank knows every card, so other bands' lines stay as they are.
-        if from_bank:
-            bank = SentenceBank(
-                all_cards,
-                path=files.sentences,
-                seen_path=files.seen,
-                removed_path=files.removed,
-            )
-            live = LiveSentences(
-                bank, all_cards, enabled=options.live, before_waiting=before_writing
-            )
-            by_id = {c.id: c for c in playable}
-            sentences = SentencePart(live, from_bank, questions, by_id)
+        bank = SentenceBank(
+            all_cards,
+            path=files.sentences,
+            seen_path=files.seen,
+            removed_path=files.removed,
+        )
+        live = LiveSentences(
+            bank, all_cards, enabled=options.live, before_waiting=before_writing
+        )
+        by_id = {c.id: c for c in playable}
+        sentences = SentencePart(live, from_bank, questions, by_id)
         # Up-front data check (a card nobody can answer), kept apart from the quiz so
         # a ValueError mid-quiz is never mislabelled as a bad file.
         QuizSession(questions, settings=SETTINGS)
@@ -520,7 +571,7 @@ def build_quiz(
             rubric=GIST_RUBRIC,
             max_chars=GIST_MAX_CHARS,
         )
-    elif options.judge:
+    elif options.judge and not recalling:  # pinyin: code can check it, no judge
         judge = judge_class(
             JUDGE_SUBJECT, cache_file=files.judge_cache, before_asking=before_asking
         )

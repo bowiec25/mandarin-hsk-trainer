@@ -177,12 +177,14 @@ def test_char_pinyin_mode_shows_pinyin(real_cards):
     assert pinyin in out
 
 
-def test_char_mode_hides_pinyin(real_cards):
+def test_char_mode_hides_pinyin_until_the_answer(real_cards):
     args = ("--band", "1", "--mode", "char", "--n", "1", "--seed", "4")
     [word] = deck_words(*args)
     _, out = play(*args, typed="x\n")
     pinyin = {c.id: c for c in real_cards}[word].fields["pinyin"]
-    assert pinyin not in out
+    assert "/" not in pinyin  # one reading, so it's shown as on the card
+    assert f"{word} ({pinyin})" in out[out.index("❌") :]
+    assert pinyin not in out[: out.index("❌")]
 
 
 def test_band_picks_only_that_bands_words(real_cards):
@@ -370,6 +372,10 @@ def test_bad_line_in_another_band_does_not_block_this_band(tmp_path):
     path = tmp_path / "answers.jsonl"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert play("--band", "1", "--answers", str(path), typed="")[0] == 0
+    # English -> pinyin reads every band for synonyms; it mustn't block band 1 either
+    # (code review, 2026-12-10).
+    english = ("--mode", "english_pinyin", "--answers", str(path))
+    assert play("--band", "1", *english, typed="")[0] == 0
     code, out = play("--band", "3", "--answers", str(path), typed="")
     assert code == 1
     assert "Can't build a quiz" in out
@@ -491,7 +497,9 @@ def test_hanzi_print_through_a_pipe_on_any_os():
     proc = subprocess.run(
         [sys.executable, "-c", "from hsk_trainer.cli import main; main()", "quiz"]
         + ["--mode", "char_pinyin", "--n", "2", "--seed", "1", "--no-judge"]
-        + ["--no-save"],  # a subprocess: conftest's progress safety net can't reach it
+        # A subprocess: conftest's fake Claude can't reach it, so no live sentences
+        # (they'd be real calls, saved in the real bank), and no progress.
+        + ["--no-live", "--no-save"],
         check=False,  # we check returncode ourselves, to show stderr on failure
         input=b"x\nx\n",
         capture_output=True,
@@ -559,10 +567,45 @@ def test_full_mode_shows_the_sentence_pinyin(tmp_path):
     assert SENTENCE[1].rstrip("。") in out
 
 
-def test_char_sentence_mode_hides_the_sentence_pinyin(tmp_path):
-    _, out = play_sentences(tmp_path, "char_sentence", bank_file(tmp_path), "x\n")
-    assert SENTENCE[1].rstrip("。") not in out
-    assert "bà ba" not in out  # nor the word's pinyin
+@pytest.mark.parametrize("typed", ["right", "zzzzzzzz", ""])
+@pytest.mark.parametrize("mode", ["char", "char_pinyin", "char_sentence", "full"])
+def test_every_word_mode_shows_all_of_it_after_the_answer(tmp_path, mode, typed):
+    """ADR 0016: right, wrong or blank, you then see the pinyin and a sentence."""
+    answer = accepted("爸爸")[0] if typed == "right" else typed
+    _, out = play_sentences(tmp_path, mode, bank_file(tmp_path), answer + "\n")
+    at = out.index("✅" if typed == "right" else "❌")
+    before, after = out[:at], out[at:]
+    assert "bà ba" in out and SENTENCE[0] in out and SENTENCE[1] in out
+    assert SENTENCE[2] in after
+    if mode == "char":
+        assert "爸爸 (bà ba)" in after and SENTENCE[0] in after and SENTENCE[1] in after
+    if mode in ("char", "char_pinyin"):
+        assert SENTENCE[0] not in before
+    if mode in ("char", "char_sentence"):
+        assert "bà ba" not in before
+    assert out.count(SENTENCE[0]) == out.count(SENTENCE[1]) == 1  # nothing twice
+
+
+def test_char_mode_without_a_sentence_says_so_and_goes_on(tmp_path):
+    none = tmp_path / "none.jsonl"
+    code, out = play_sentences(tmp_path, "char", none, "x\n")
+    assert code == 0 and "Score: 0/1" in out
+    assert "爸爸 (bà ba)" in out and "(no example sentence yet for this word)" in out
+
+
+@pytest.mark.parametrize(
+    ("typed", "right"),
+    [("baba", True), ("ba4 ba", True), ("bà ba", True), ("ba3ba", False), ("", False)],
+)
+def test_english_to_pinyin_plays(tmp_path, typed, right):
+    _, out = play_sentences(
+        tmp_path, "english_pinyin", bank_file(tmp_path), typed + "\n"
+    )
+    at = out.index("✅" if right else "❌ bà ba\n")
+    assert "father; dad" in out[:at]
+    assert "爸爸" not in out[:at] and "bà ba" not in out[:at]
+    assert "爸爸 (bà ba)" in out[at:] and SENTENCE[0] in out[at:]
+    assert f"Score: {int(right)}/1" in out
 
 
 @pytest.mark.parametrize("mode", ["char_sentence", "full"])
@@ -611,9 +654,11 @@ def test_seen_file_is_written(tmp_path, mode):
     assert SENTENCE[0] in seen["爸爸"]
 
 
-def test_char_modes_never_write_the_seen_file(tmp_path):
-    play_sentences(tmp_path, "char", bank_file(tmp_path), "x\n")
+def test_char_mode_marks_its_sentence_seen_only_once_shown(tmp_path):
+    play_sentences(tmp_path, "char", bank_file(tmp_path), "")  # quit: never shown
     assert not (tmp_path / "seen.json").exists()
+    play_sentences(tmp_path, "char", bank_file(tmp_path), "x\n")
+    assert SENTENCE[0] in (tmp_path / "seen.json").read_text(encoding="utf-8")
 
 
 def test_broken_bank_file_gives_a_clean_error(tmp_path):
@@ -933,7 +978,7 @@ def _note(word: str, due: datetime, box: int = 3) -> BoxState:
     )
 
 
-def _store_with(path, word: str, due: datetime) -> None:
+def _store_with(path, word: str, due: datetime, box: int = 3) -> None:
     ProgressStore(path).record(
         AnswerRecord(
             at=due - timedelta(days=3),
@@ -944,7 +989,7 @@ def _store_with(path, word: str, due: datetime) -> None:
             correct=True,
             decided_by="grader",
         ),
-        _note(word, due),
+        _note(word, due, box),
     )
 
 
@@ -1008,21 +1053,25 @@ def test_no_save_writes_nothing_and_shows_no_boxes_line(tmp_path):
     assert not db.exists()
 
 
-def test_due_word_is_dealt_first(tmp_path):
-    db = tmp_path / "mine.db"
-    # Without progress, seed 1 deals `first`; a due word must jump ahead of it.
-    first, due_word = deck_words("--band", "1", "--n", "2", "--seed", "1")[:2]
-    assert play("--n", "1", "--seed", "1")[1].count(f"\n{first}\n") == 1
-    _store_with(db, due_word, datetime.now(UTC) - timedelta(days=2))
-    _, out = play("--n", "1", "--seed", "1", "--progress", str(db))
-    assert f"\n{due_word}\n" in out
+def test_missed_words_are_weighted_three_times_and_nothing_else(tmp_path, monkeypatch):
+    """ADR 0017: a word you missed (box 1) is 3x as likely; every other word, new or
+    known, counts the same. (The draw itself is tested in test_deck_builder.py.)"""
+    from hsk_trainer import quiz_setup
 
-
-def test_word_not_due_yet_waits(tmp_path):
     db = tmp_path / "mine.db"
-    _store_with(db, "爱", datetime.now(UTC) + timedelta(days=5))
-    _, out = play("--n", "1", "--seed", seed_for("爱"), "--progress", str(db))
-    assert "\n爱\n" not in out  # a new word comes before one that isn't due
+    _store_with(db, "爱", datetime.now(UTC), box=1)
+    _store_with(db, "八", datetime.now(UTC) + timedelta(days=9), box=4)
+    given = {}
+    real = quiz_setup.build_deck
+
+    def spy(*args, **kwargs):
+        given.update(kwargs)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(quiz_setup, "build_deck", spy)
+    play("--n", "3", "--seed", "1", "--progress", str(db))
+    assert given["weights"] == {"爱": 3.0}
+    assert "schedule" not in given
 
 
 def test_broken_progress_file_is_a_friendly_error_and_left_alone(tmp_path):

@@ -1,4 +1,4 @@
-"""The 6 HSK quiz modes, as config (not if-branches)."""
+"""The 7 HSK quiz modes, as config (not if-branches)."""
 
 from quizkit.modes import Mode
 
@@ -12,6 +12,13 @@ HSK_MODES: dict[str, Mode] = {
             name="full",
             show=["hanzi", "pinyin", "sentence", "sentence_pinyin"],
             skill="recognise",
+        ),
+        # The other way round: see the English, type the pinyin (ADR 0016).
+        Mode(
+            name="english_pinyin",
+            show=["english"],
+            answer_from="field",
+            skill="recall",
         ),
         # Translate a whole sentence; the answer is its English (ADR 0012).
         Mode(
@@ -36,6 +43,7 @@ MODE_LABELS: dict[str, str] = {
     "char_pinyin": "Words: character + pinyin",
     "char_sentence": "Words: character + example sentence",
     "full": "Words: character, pinyin + example sentence",
+    "english_pinyin": "Words: English → type the pinyin",
     "translate": "Sentences: translate",
     "translate_pinyin": "Sentences: translate, with pinyin",
 }
@@ -45,4 +53,9 @@ def mode_hint(name: str) -> str:
     """What you'll type in this mode, in one line."""
     if HSK_MODES[name].answer_from == "sentence":
         return "You'll type what the whole sentence means in English."
+    if HSK_MODES[name].answer_from == "field":
+        return (
+            "You'll type the word's pinyin. Tones are optional: gaoxing, gao1xing4 "
+            "and gāo xìng all count, but a tone you type must be right. ü = v."
+        )
     return "You'll type the word's meaning in English (any sentence is a hint)."

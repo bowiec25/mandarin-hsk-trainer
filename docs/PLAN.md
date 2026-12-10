@@ -63,6 +63,8 @@
   - [x] 5b. The **Stats page** (tiles, a box chart, most missed) next to the quiz, Streamlit's page menu; quiz settings survive a page switch (PR #80)
   - [x] 6. Docs, M6 lessons, build map caught up (it had fallen a milestone behind), milestone audit (0 flagged)
   Still-the-right-thing changes: ADR 0015 and the removed list weren't in the plan (they came from playing); steps 4 and 5 were each split in two. 1320 tests
+- [x] **After v1: show everything after + English → pinyin** (2026-12-09, ADR 0016). Your asks from playing: every word mode shows the pinyin and a sentence after the answer; new mode `english_pinyin` (tones optional, synonyms count, own boxes). 1363 tests
+- [x] **After v1: a random deck, skewed to misses** (2026-12-10, ADR 0017). Your ask: more variety, words you got right should come back. Each quiz is a random draw from the band; a word missed last time is 3x as likely. Boxes kept for stats. 1375 tests
 
 **Future (not v1):** moved to its own list, **`docs/FUTURE.md`** (smart "what's next" deck, mistake log, sentence translation, bands together, listening). Add new ideas there.
 

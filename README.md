@@ -1,6 +1,6 @@
 # Mandarin HSK Trainer
 
-A vocab trainer for **HSK 3.0, bands 1–3** (2026 revised syllabus, 978 words). You see Chinese and type the English meaning, in the terminal or in a local web page. It remembers how you're doing and brings back the words you need (Leitner boxes).
+A vocab trainer for **HSK 3.0, bands 1–3** (2026 revised syllabus, 978 words). You see Chinese and type the English meaning (or see English and type the pinyin), in the terminal or in a local web page. It remembers how you're doing and brings back the words you need (Leitner boxes).
 
 | Mode | You see | You type |
 |---|---|---|
@@ -8,8 +8,11 @@ A vocab trainer for **HSK 3.0, bands 1–3** (2026 revised syllabus, 978 words).
 | `char_pinyin` | 汉字 + pinyin | the word's meaning |
 | `char_sentence` | 汉字 + an example sentence | the word's meaning |
 | `full` | 汉字 + pinyin + sentence + its pinyin | the word's meaning |
+| `english_pinyin` | the English | the pinyin (tones optional) |
 | `translate` | a Chinese sentence | what it means (the gist is enough) |
 | `translate_pinyin` | a Chinese sentence + pinyin | what it means |
+
+After every word answer you see the rest: the pinyin and the word in a sentence.
 
 > **Status:** v1 done (milestones M0–M6, 2026-11). Ideas for later: [docs/FUTURE.md](docs/FUTURE.md).
 

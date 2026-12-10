@@ -75,14 +75,6 @@ def _read(prompt: str = "> ") -> str | None:
         return None
 
 
-def _ask(question: Question) -> str | None:
-    """Show the word, read the typed answer. End-of-input = quit (None).
-
-    Ctrl-C needs nothing here: run_quiz treats it as a quit wherever it lands."""
-    _show(question)
-    return _read()
-
-
 def _print_described(attempt: Attempt, translating: bool) -> None:
     headline, details = describe(attempt, translating)
     print(headline)
@@ -165,9 +157,9 @@ class _OnScreen:
         for line in self.part.after_translation():
             print(f"   {line}")
 
-    def after(self) -> None:
-        if self.part.current is not None:
-            print(f"   = {self.part.current.english}")
+    def after_word(self, attempt: Attempt) -> None:
+        for line in self.part.after_word(attempt):
+            print(f"   {line}")
 
     def finish(self) -> None:
         for note in self.part.finish():
@@ -227,13 +219,13 @@ def quiz(
         bool,
         typer.Option(
             "--live/--no-live",
-            help="Sentence modes: new sentences from Claude as you play, saved to the "
+            help="New example sentences from Claude as you play, saved to the "
             "bank (needs `claude`, online). --no-live = banked sentences only.",
         ),
     ] = True,
 ) -> None:
     """Quiz yourself: see a word (or, in the translate modes, a sentence), type its
-    English meaning. Ctrl-C stops (score kept)."""
+    English meaning; or see the English, type the pinyin (english_pinyin). Ctrl-C stops (score kept)."""
     given = {"cards": cards, "answers": answers, "sentences": sentences}
     given |= {"seen": seen, "progress": progress}
     files = QuizFiles(**{name: path for name, path in given.items() if path})
@@ -256,21 +248,19 @@ def quiz(
         print(
             f"Only {len(questions)} band-{band} words, so the quiz has {len(questions)}."
         )
-    task = (
-        "Type what each sentence means in English"
-        if hsk.translating
-        else "Type the meaning in English"
-    )
+    task = "Type the meaning in English"
+    if hsk.translating:
+        task = "Type what each sentence means in English"
+    elif hsk.mode.answer_from == "field":
+        task = "Type the pinyin (tones optional: gaoxing, gao1xing4, gāo xìng; ü = v)"
     print(f"Band {band}, {len(questions)} words. {task}; Ctrl-C stops.")
 
     # run_quiz treats Ctrl-C anywhere in its loop as a quit, so the score is kept.
-    ask, tell = _ask, _tell
     judge_fn = hsk.judge
     prepare = None
-    screen = _OnScreen(hsk.sentences) if hsk.sentences is not None else None
-    if hsk.prepare is not None and screen is not None:  # whole sentences (ADR 0012)
-        on = screen
-        on.part.start()
+    on = _OnScreen(hsk.sentences)
+    on.part.start()
+    if hsk.prepare is not None:  # whole sentences (ADR 0012)
         prepare = on.translate  # the shared hsk.prepare, plus its notes on screen
         judge_fn = on.or_self_mark(hsk.judge) if hsk.judge else on.self_mark
 
@@ -286,18 +276,17 @@ def quiz(
             _tell_translation(attempt)
             on.after_translation()
 
-    elif screen is not None:  # the sentence modes: a sentence under each word
-        on = screen
-        on.part.start()
+    else:  # words: a sentence under each one, or only after the answer (ADR 0016)
 
         def ask(question: Question) -> str | None:
             _show(question)
-            on.show(question)
+            if on.part.fields:
+                on.show(question)
             return _read()
 
         def tell(attempt: Attempt) -> None:
             _tell(attempt)
-            on.after()
+            on.after_word(attempt)
 
     saver = hsk.saver
     if saver is not None:  # save each answer as soon as it's final
@@ -318,8 +307,7 @@ def quiz(
         judge=judge_fn,
         prepare=prepare,
     )
-    if screen is not None:
-        screen.finish()
+    on.finish()
 
     print()
     for line in end_lines(result, live, saver):
