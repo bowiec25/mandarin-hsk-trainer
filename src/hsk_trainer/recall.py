@@ -4,6 +4,7 @@ Pure functions, no files. Every accepted way to type the pinyin is worked out he
 the generic grader marks it exactly and no judge is needed: code can check it.
 """
 
+import re
 import unicodedata
 from functools import cache
 from itertools import product
@@ -102,3 +103,58 @@ def _recall_card(card: Card, synonyms: list[Card]) -> Card:
         answers=list(dict.fromkeys(accepted)),
         level=card.level,
     )
+
+
+# -- whole sentences (ADR 0018): see the English, type the sentence in pinyin ----------
+
+# Tone changes in speech that learners often type (一 yī -> yí / yì, 不 bù -> bú). The
+# bank writes the dictionary tone; typing the spoken one counts too. Only for these two
+# characters: 医 is always yī.
+_SANDHI = {("一", "yi", "1"): ("2", "4"), ("不", "bu", "4"): ("2",)}
+_HANZI = re.compile(r"[\u3400-\u9fff]")
+_MARKED = {("yi", "2"): "yí", ("yi", "4"): "yì", ("bu", "2"): "bú"}
+MAX_SANDHI = 3  # tone-change syllables varied per sentence (keeps the list short)
+
+
+def sentence_syllables(pinyin: str) -> list[str]:
+    """The syllables of a sentence's pinyin, punctuation dropped:
+    "wǒ ài nǐ。" -> ["wǒ", "ài", "nǐ"]."""
+    text = unicodedata.normalize("NFC", pinyin)
+    return [w.lower() for w in re.findall(r"[^\W\d_]+", text)]
+
+
+def sentence_forms(pinyin: str, hanzi: str = "") -> list[str]:
+    """Every accepted way to type a whole sentence: tone marks, tone numbers (a neutral
+    tone with or without 5) or no tones, ü as ü or v, and 一 / 不 with their spoken
+    tones too (only when `hanzi`, the characters, line up one per syllable, so each
+    syllable's character is known; 哪儿 as "nǎr" doesn't). The first is the bank's own pinyin (shown after a wrong answer). Tones
+    are all or nothing here: a half-toned answer goes to the judge (or your own mark),
+    as listing every mix would run to millions for a long sentence."""
+    syllables = sentence_syllables(pinyin)
+    if not syllables:
+        return []
+    split = [_split_tone(s) for s in syllables]
+    chars = _HANZI.findall(hanzi)
+    if len(chars) != len(syllables):
+        chars = [""] * len(syllables)  # can't tell which syllable is 一 / 不
+    choices = []  # per syllable: (marked, numbered) options
+    varied = 0
+    for char, syllable, (plain, tone) in zip(chars, syllables, split, strict=True):
+        options = [(syllable, plain + tone)]
+        spoken = _SANDHI.get((char, plain, tone), ())
+        if spoken and varied < MAX_SANDHI:
+            varied += 1
+            options += [(_MARKED[plain, t], plain + t) for t in spoken]
+        choices.append(options)
+    plain = " ".join(p for p, _ in split)
+    forms = [" ".join(syllables)]
+    for combo in product(*choices):
+        forms.append(" ".join(m for m, _ in combo))
+        numbered = [n for _, n in combo]
+        forms.append(" ".join(numbered))
+        forms.append(  # a neutral tone typed as 5
+            " ".join(n if n[-1].isdigit() else n + "5" for n in numbered)
+        )
+    forms.append(plain)
+    forms += ["v".join(f.split("ü")) for f in forms if "ü" in f]
+    return list(dict.fromkeys(forms))

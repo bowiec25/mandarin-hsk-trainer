@@ -1215,3 +1215,102 @@ def test_stats_bad_cards_file_names_the_cards_file(tmp_path):
     code, out = stats("--progress", str(db), "--cards", str(tmp_path / "nope.jsonl"))
     assert code == 1
     assert "cards file" in out
+
+
+# --- English -> pinyin for whole sentences (ADR 0018) ------------------------------
+# SENTENCE: 我爸爸是医生。 / wǒ bà ba shì yī shēng。 / My dad is a doctor.
+
+
+def play_producing(tmp_path, typed, judge=False, sentences=None):
+    return play_translate(
+        tmp_path, typed, mode="english_pinyin_sentence", judge=judge,
+        sentences=sentences,
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "typed",
+    ["wǒ bà ba shì yī shēng", "wo baba shi yisheng", "wo3 ba4ba shi4 yi1sheng1"],
+)
+def test_producing_the_pinyin_is_right(tmp_path, typed):
+    code, out = play_producing(tmp_path, typed + "\n")
+    assert code == 0, out
+    assert "Score: 1/1" in out
+    assert "Traceback" not in out
+
+
+def test_producing_shows_the_english_and_hides_the_chinese_until_after(tmp_path):
+    _, out = play_producing(tmp_path, "wo baba shi yisheng\n")
+    before, after = out.split("> ", 1)
+    assert SENTENCE[2] in before
+    assert SENTENCE[0] not in before and SENTENCE[1] not in before
+    assert SENTENCE[0] in after  # the characters are taught after
+    assert "word: 爸爸" in after
+    assert "Type each sentence in pinyin" in out
+
+
+def test_producing_a_wrong_tone_goes_to_your_own_mark(tmp_path):
+    _, out = play_producing(tmp_path, "wo3 ba4 ba shi4 yi2 sheng1\nn\n")
+    assert "Did you say it right? (y/n)" in out
+    assert "gist" not in out.lower()
+    assert f"= {SENTENCE[1].rstrip('。')}" in out  # the pinyin, to mark against
+    assert "Score: 0/1" in out
+
+
+def test_producing_own_yes_counts(tmp_path):
+    _, out = play_producing(tmp_path, "wǒ de bà ba shì yī shēng\ny\n")
+    assert "you said it right" in out
+    assert "Score: 1/1" in out
+
+
+def test_producing_judge_gets_its_rubric_and_only_the_banks_pinyin(
+    tmp_path, monkeypatch
+):
+    from hsk_trainer.quiz_setup import (
+        SENTENCE_PINYIN_MAX_CHARS,
+        SENTENCE_PINYIN_RUBRIC,
+        SENTENCE_PINYIN_SUBJECT,
+    )
+    from quizkit.blocks.judge import Verdict
+
+    made: list[dict] = []
+    seen: list[list[str]] = []
+
+    class FakeJudge:
+        def __init__(self, subject, **kwargs):
+            made.append({"subject": subject, **kwargs})
+
+        def __call__(self, question, typed):
+            seen.append(question.accepted_answers)
+            return Verdict(correct=True, reason="Also natural.", source="claude")
+
+    monkeypatch.setattr("hsk_trainer.cli.ClaudeJudge", FakeJudge)
+    code, out = play_producing(tmp_path, "wǒ de bà ba shì yī shēng\n", judge=True)
+    assert code == 0, out
+    assert len(made) == 1
+    assert made[0]["subject"] == SENTENCE_PINYIN_SUBJECT
+    assert made[0]["rubric"] == SENTENCE_PINYIN_RUBRIC
+    assert made[0]["max_chars"] == SENTENCE_PINYIN_MAX_CHARS
+    assert seen == [["wǒ bà ba shì yī shēng"]]
+    assert "accepted by the Claude judge: Also natural." in out
+    assert "Score: 1/1" in out
+
+
+def test_producing_saves_to_its_own_skill(tmp_path):
+    db = tmp_path / "mine.db"
+    play_translate(tmp_path, "", mode="english_pinyin_sentence")  # warm the bank
+    play(
+        "--mode", "english_pinyin_sentence", "--n", "1", "--seed", seed_for("爸爸"),
+        "--no-judge", "--no-live", "--sentences", str(bank_file(tmp_path)),
+        "--seen", str(tmp_path / "seen.json"), "--progress", str(db),
+        typed="wo baba shi yisheng\n",
+    )  # fmt: skip
+    store = ProgressStore(db)
+    assert store.boxes("sentence_recall")
+    assert not store.boxes("sentence")
+
+
+def test_producing_skips_a_word_with_no_sentence(tmp_path):
+    code, out = play_producing(tmp_path, "", sentences=tmp_path / "none.jsonl")
+    assert code == 0, out
+    assert "Nothing to score" in out

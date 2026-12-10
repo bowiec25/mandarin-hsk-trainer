@@ -15,7 +15,6 @@ from typing import Literal
 
 from hsk_trainer.quiz_setup import (
     GIST_QUESTION,
-    GOT_THE_GIST,
     MISSED_IT,
     NO_SENTENCE,
     HskQuiz,
@@ -53,11 +52,12 @@ class QuestionView:
 
 @dataclass(frozen=True)
 class MarkView:
-    """Waiting for your own mark: the English, and why nobody else could check it."""
+    """Waiting for your own mark: the answer (the English, or the pinyin), and why
+    nobody else could check it."""
 
     card_id: str
     typed: str
-    english: str
+    english: str  # the answer to compare with: the English, or the pinyin
     question: str = GIST_QUESTION
     why: str | None = None  # e.g. "the judge couldn't check: offline"
 
@@ -135,6 +135,7 @@ class WebQuiz:
                 card_id=card_id,
                 typed=typed,
                 english=attempt.question.accepted_answers[0],
+                question=self._hsk_now.sentences.mark_question,
                 why=why,
             )
             self.phase = "own_mark"
@@ -147,7 +148,7 @@ class WebQuiz:
             return
         if card_id != self._waiting.question.card_id:
             return
-        verdict = GOT_THE_GIST if got_it else MISSED_IT
+        verdict = self._hsk_now.sentences.yes_mark if got_it else MISSED_IT
         self._final(self._quiz.own_mark(verdict, card_id=card_id))
 
     def next(self, card_id: str) -> None:
@@ -237,7 +238,11 @@ class WebQuiz:
             sentence=sentence,
             notes=self._notes,
             intro=self.intro if not self._intro_shown else [],
-            ask_for="in pinyin" if hsk.mode.answer_from == "field" else "in English",
+            ask_for=(
+                "in pinyin"
+                if hsk.mode.answer_from == "field" or hsk.sentences.producing
+                else "in English"
+            ),
         )
         self._notes, self._intro_shown = [], True
         self.phase = "asking"

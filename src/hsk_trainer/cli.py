@@ -21,8 +21,6 @@ import typer
 
 from hsk_trainer import quiz_setup
 from hsk_trainer.quiz_setup import (
-    GIST_QUESTION,
-    GOT_THE_GIST,
     MISSED_IT,
     NO_SENTENCE,
     NOT_MARKED,
@@ -121,12 +119,13 @@ class _OnScreen:
             print(f"   {line}")
 
     def self_mark(self, question: Question, typed: str) -> Verdict:
-        """A Judge without Claude: show the English, the learner says if they got it."""
+        """A Judge without Claude: show the answer (the English, or the pinyin), the
+        learner says if they got it."""
         print(f"   = {question.accepted_answers[0]}")
         self.part.revealed = True
         while True:
             try:
-                reply = _read(f"   {GIST_QUESTION} (y/n) ")
+                reply = _read(f"   {self.part.mark_question} (y/n) ")
             except KeyboardInterrupt:  # keep this answer (unmarked), then stop
                 print()
                 reply, self.stopped = None, True
@@ -134,7 +133,7 @@ class _OnScreen:
                 return NOT_MARKED
             reply = reply.strip().lower()
             if reply in ("y", "yes"):
-                return GOT_THE_GIST
+                return self.part.yes_mark
             if reply in ("n", "no"):
                 return MISSED_IT
 
@@ -249,7 +248,9 @@ def quiz(
             f"Only {len(questions)} band-{band} words, so the quiz has {len(questions)}."
         )
     task = "Type the meaning in English"
-    if hsk.translating:
+    if hsk.sentences.producing:
+        task = "Type each sentence in pinyin (tones optional, all or none; ü = v)"
+    elif hsk.translating:
         task = "Type what each sentence means in English"
     elif hsk.mode.answer_from == "field":
         task = "Type the pinyin (tones optional: gaoxing, gao1xing4, gāo xìng; ü = v)"
