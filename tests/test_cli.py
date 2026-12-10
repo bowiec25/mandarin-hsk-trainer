@@ -1253,7 +1253,7 @@ def test_producing_a_wrong_tone_goes_to_your_own_mark(tmp_path):
     _, out = play_producing(tmp_path, "wo3 ba4 ba shi4 yi2 sheng1\nn\n")
     assert "Did you say it right? (y/n)" in out
     assert "gist" not in out.lower()
-    assert f"= {SENTENCE[1].rstrip('。')}" in out  # the pinyin, to mark against
+    assert f"= {SENTENCE[1]}" in out  # the pinyin as written, to mark against
     assert "Score: 0/1" in out
 
 
@@ -1291,7 +1291,7 @@ def test_producing_judge_gets_its_rubric_and_only_the_banks_pinyin(
     assert made[0]["subject"] == SENTENCE_PINYIN_SUBJECT
     assert made[0]["rubric"] == SENTENCE_PINYIN_RUBRIC
     assert made[0]["max_chars"] == SENTENCE_PINYIN_MAX_CHARS
-    assert seen == [["wǒ bà ba shì yī shēng"]]
+    assert seen == [[SENTENCE[1]]]
     assert "accepted by the Claude judge: Also natural." in out
     assert "Score: 1/1" in out
 

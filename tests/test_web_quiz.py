@@ -366,3 +366,34 @@ def test_nothing_to_score_names_the_page_switch(tmp_path):
         "Skipped 2 with no example sentence.",
         "Nothing to score: no word had a sentence (turn on Live sentences).",
     ]
+
+
+# --- English -> pinyin for whole sentences (ADR 0018) --------------------------------
+
+
+def test_sentence_to_pinyin_asks_the_english_and_takes_the_pinyin(tmp_path):
+    quiz = started(tmp_path, ["爱", "八"], mode="english_pinyin_sentence")
+    assert quiz.view.ask_for == "in pinyin" and quiz.view.translating
+    asked = quiz.view.shown[0]
+    assert not any("\u4e00" <= ch <= "\u9fff" for ch in asked)  # English, no hanzi
+    pinyin = right_answer(quiz)  # the bank's own pinyin
+    quiz.submit(pinyin, "爱")
+    assert quiz.result.right
+    hanzi, shown_pinyin, word = quiz.result.after
+    assert "爱" in hanzi and shown_pinyin == pinyin
+    assert word.startswith("word: 爱")
+    assert saved(quiz, "sentence_recall")["爱"].box == 2
+    assert saved(quiz, "sentence") == {}
+
+
+@pytest.mark.parametrize(("got_it", "right"), [(True, True), (False, False)])
+def test_sentence_to_pinyin_own_mark_asks_if_you_said_it(tmp_path, got_it, right):
+    quiz = started(tmp_path, ["爱"], mode="english_pinyin_sentence")
+    quiz.submit("zhe shi bu dui de", "爱")
+    assert quiz.phase == "own_mark"
+    assert quiz.marking.question == "Did you say it right?"
+    quiz.mark(got_it, "爱")
+    assert quiz.result.right is right
+    assert quiz.result.headline == ("✅ you said it right" if right else "❌")
+    hanzi, pinyin, word = quiz.result.after  # the web page shows it all again
+    assert "爱" in hanzi and "ài" in pinyin and word.startswith("word: 爱")

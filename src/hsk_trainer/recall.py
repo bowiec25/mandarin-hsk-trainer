@@ -127,7 +127,8 @@ def sentence_forms(pinyin: str, hanzi: str = "") -> list[str]:
     """Every accepted way to type a whole sentence: tone marks, tone numbers (a neutral
     tone with or without 5) or no tones, ü as ü or v, and 一 / 不 with their spoken
     tones too (only when `hanzi`, the characters, line up one per syllable, so each
-    syllable's character is known; 哪儿 as "nǎr" doesn't). The first is the bank's own pinyin (shown after a wrong answer). Tones
+    syllable's character is known; 哪儿 as "nǎr" doesn't). The first is the bank's own pinyin as written, punctuation and all (shown to mark
+    against; the grader ignores punctuation). Tones
     are all or nothing here: a half-toned answer goes to the judge (or your own mark),
     as listing every mix would run to millions for a long sentence."""
     syllables = sentence_syllables(pinyin)
@@ -147,7 +148,7 @@ def sentence_forms(pinyin: str, hanzi: str = "") -> list[str]:
             options += [(_MARKED[plain, t], plain + t) for t in spoken]
         choices.append(options)
     plain = " ".join(p for p, _ in split)
-    forms = [" ".join(syllables)]
+    forms = [unicodedata.normalize("NFC", pinyin.strip()), " ".join(syllables)]
     for combo in product(*choices):
         forms.append(" ".join(m for m, _ in combo))
         numbered = [n for _, n in combo]

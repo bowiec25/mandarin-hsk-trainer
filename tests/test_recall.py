@@ -102,7 +102,7 @@ def test_sentence_syllables_drop_punctuation():
 
 
 def test_the_banks_own_pinyin_comes_first():
-    assert sentence_forms(*DAD)[0] == "wǒ bà ba shì yī shēng"
+    assert sentence_forms(*DAD)[0] == "wǒ bà ba shì yī shēng。"
 
 
 @pytest.mark.parametrize(
