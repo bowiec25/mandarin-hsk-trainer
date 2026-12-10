@@ -24,6 +24,7 @@
 | [0015](0015-sentence-audits-act-without-a-human-gate.md) | Sentence audits act on their own: whatever the `data-auditor` flags (or is unsure about) is removed, with a dated report; nobody approves sentences | Accepted |
 | [0016](0016-show-everything-after-and-english-to-pinyin.md) | After every word answer, show the pinyin and a sentence; new `english_pinyin` mode (tones optional, synonyms count, own boxes) | Accepted |
 | [0017](0017-weighted-random-deck.md) | A random deck from the whole band, a word you missed last time 3x as likely; boxes kept for stats only | Accepted |
+| [0018](0018-english-to-pinyin-sentences.md) | `english_pinyin_sentence`: see a sentence's English, type it in pinyin; code checks the bank's pinyin (tones all or none), the Claude judge any other wording; own boxes | Accepted |
 
 ## Template
 ```markdown

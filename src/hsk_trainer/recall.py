@@ -4,6 +4,7 @@ Pure functions, no files. Every accepted way to type the pinyin is worked out he
 the generic grader marks it exactly and no judge is needed: code can check it.
 """
 
+import re
 import unicodedata
 from functools import cache
 from itertools import product
@@ -102,3 +103,83 @@ def _recall_card(card: Card, synonyms: list[Card]) -> Card:
         answers=list(dict.fromkeys(accepted)),
         level=card.level,
     )
+
+
+# -- whole sentences (ADR 0018): see the English, type the sentence in pinyin ----------
+
+# Tone changes in speech (sandhi) that learners type. The bank writes the dictionary
+# tone; the spoken one counts too, but only where speech really changes it:
+# - 不 bù -> bú before a 4th tone (不是 bú shì; not 不好, 不喝);
+# - 一 yī -> yí before a 4th tone (一个 yí gè), yì before tones 1-3 (一杯 yì bēi); it
+#   stays yī last, as an ordinal (第一) and in numbers and dates (十一, 一月);
+# - the measure word 个 gè is usually said neutral: 一个 yí ge.
+# Only for these characters: 医 is always yī.
+_HANZI = re.compile(r"[\u3400-\u9fff]")
+_MARKED = {("yi", "2"): "yí", ("yi", "4"): "yì", ("bu", "2"): "bú"}
+_NUMBERS = set("零一二两三四五六七八九十百千万第")
+_DATES = set("月日号")
+
+
+def _spoken(chars: list[str], split: list[tuple[str, str]], i: int) -> list[str]:
+    """The spoken tones syllable `i` may also be typed with ("" = neutral)."""
+    char, (plain, tone) = chars[i], split[i]
+    if char == "个" and (plain, tone) == ("ge", "4"):
+        return [""]
+    if i + 1 >= len(split) or char not in ("一", "不"):
+        return []
+    after, before = split[i + 1][1], chars[i - 1] if i else ""
+    if char == "不" and (plain, tone) == ("bu", "4"):
+        return ["2"] if after == "4" else []
+    if (plain, tone) != ("yi", "1") or before in _NUMBERS:
+        return []
+    if chars[i + 1] in _NUMBERS or chars[i + 1] in _DATES:
+        return []
+    return {"4": ["2"], "1": ["4"], "2": ["4"], "3": ["4"]}.get(after, [])
+
+
+MAX_SANDHI = 3  # tone-change syllables varied per sentence (keeps the list short)
+
+
+def sentence_syllables(pinyin: str) -> list[str]:
+    """The syllables of a sentence's pinyin, punctuation dropped:
+    "wǒ ài nǐ。" -> ["wǒ", "ài", "nǐ"]."""
+    text = unicodedata.normalize("NFC", pinyin)
+    return [w.lower() for w in re.findall(r"[^\W\d_]+", text)]
+
+
+def sentence_forms(pinyin: str, hanzi: str = "") -> list[str]:
+    """Every accepted way to type a whole sentence: tone marks, tone numbers (a neutral
+    tone with or without 5) or no tones, ü as ü or v, and 一 / 不 with their spoken
+    tones where speech changes them (see _spoken; only when `hanzi`, the characters,
+    line up one per syllable, so each syllable's character is known; 哪儿 as "nǎr"
+    doesn't). The first is the bank's own pinyin as written, punctuation and all
+    (shown to mark against; the grader ignores punctuation). Tones are all or nothing here: a half-toned answer goes to the judge (or your own mark),
+    as listing every mix would run to millions for a long sentence."""
+    syllables = sentence_syllables(pinyin)
+    if not syllables:
+        return []
+    split = [_split_tone(s) for s in syllables]
+    chars = _HANZI.findall(hanzi)
+    if len(chars) != len(syllables):
+        chars = [""] * len(syllables)  # can't tell which syllable is 一 / 不
+    choices = []  # per syllable: (marked, numbered) options
+    varied = 0
+    for i, (syllable, (plain, tone)) in enumerate(zip(syllables, split, strict=True)):
+        options = [(syllable, plain + tone)]
+        spoken = _spoken(chars, split, i)
+        if spoken and varied < MAX_SANDHI:
+            varied += 1
+            options += [(_MARKED.get((plain, t), plain), plain + t) for t in spoken]
+        choices.append(options)
+    plain = " ".join(p for p, _ in split)
+    forms = [unicodedata.normalize("NFC", pinyin.strip()), " ".join(syllables)]
+    for combo in product(*choices):
+        forms.append(" ".join(m for m, _ in combo))
+        numbered = [n for _, n in combo]
+        forms.append(" ".join(numbered))
+        forms.append(  # a neutral tone typed as 5
+            " ".join(n if n[-1].isdigit() else n + "5" for n in numbered)
+        )
+    forms.append(plain)
+    forms += ["v".join(f.split("ü")) for f in forms if "ü" in f]
+    return list(dict.fromkeys(forms))

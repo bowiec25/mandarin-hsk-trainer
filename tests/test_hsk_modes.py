@@ -1,4 +1,4 @@
-"""The 7 HSK quiz modes, written as config."""
+"""The 8 HSK quiz modes, written as config."""
 
 import pytest
 
@@ -14,10 +14,10 @@ AI = Card(
 )
 
 
-def test_the_seven_modes_exist():
+def test_the_eight_modes_exist():
     assert set(HSK_MODES) == {
         "char", "char_pinyin", "char_sentence", "full", "english_pinyin",
-        "translate", "translate_pinyin",
+        "translate", "translate_pinyin", "english_pinyin_sentence",
     }  # fmt: skip
     assert HSK_MODES["full"].show == ["hanzi", "pinyin", "sentence", "sentence_pinyin"]
 
@@ -55,3 +55,11 @@ def test_word_modes_share_one_skill_and_translate_modes_another():
     for name in ("translate", "translate_pinyin"):
         assert HSK_MODES[name].skill == "sentence", name
     assert HSK_MODES["english_pinyin"].skill == "recall"  # harder: its own boxes
+
+
+def test_english_pinyin_sentence_mode():
+    """ADR 0018: the English of a bank sentence is shown; its own skill and boxes."""
+    mode = HSK_MODES["english_pinyin_sentence"]
+    assert mode.show == ["sentence_english"]
+    assert mode.answer_from == "sentence"
+    assert mode.skill == "sentence_recall"

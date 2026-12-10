@@ -29,7 +29,7 @@ from hsk_trainer.blocks.sentence_writer import (
     SentenceFileError,
 )
 from hsk_trainer.modes import HSK_MODES
-from hsk_trainer.recall import readings, recall_cards, typed_forms
+from hsk_trainer.recall import readings, recall_cards, sentence_forms, typed_forms
 from quizkit.blocks.deck_builder import build_deck
 from quizkit.blocks.engine import Attempt, QuizResult, QuizSession
 from quizkit.blocks.grader import GradeSettings, clean, grade
@@ -67,15 +67,43 @@ TRANSLATE_SUBJECT = (
     "Chinese example sentences for learners of HSK 3.0, bands 1-3. The learner sees "
     "a Chinese sentence and types what it means in English."
 )
+# English -> pinyin for a whole sentence (ADR 0018): what the judge is told, and its
+# rules. Mandarin-specific, so it lives here, not in the generic judge block.
+SENTENCE_PINYIN_SUBJECT = (
+    "Chinese example sentences for learners of HSK 3.0, bands 1-3. The learner sees "
+    "an English sentence and types it in Mandarin, in pinyin."
+)
+SENTENCE_PINYIN_RUBRIC = """\
+would a fair teacher accept it as a correct way to say the English in Mandarin?
+
+Accept:
+- the accepted answer with different spacing, or tones typed on only some syllables
+- tone marks or tone numbers (wo3), with ü typed as v or u where that is usual
+- a different but correct and natural Mandarin sentence with the same meaning: \
+other words, word order or measure words
+- the tone a word takes in speech (yí ge, bú shì)
+
+Reject:
+- any syllable with a wrong tone that the learner typed
+- a missing, extra or wrong word that changes or breaks the meaning
+- ungrammatical Mandarin, even if each word is right
+- English, characters instead of pinyin, or a copy of what was shown
+
+If you are unsure the Mandarin is correct, say it is wrong."""
+SENTENCE_PINYIN_MAX_CHARS = 300  # a sentence in pinyin with tone numbers runs long
 PLAYABLE_MODES = tuple(HSK_MODES)
-SENTENCE_FIELDS = ("sentence", "sentence_pinyin")  # from the bank, not the card
+# From the bank, not the card. "sentence_english" = the English shown as the question
+# (english_pinyin_sentence, ADR 0018).
+SENTENCE_FIELDS = ("sentence", "sentence_pinyin", "sentence_english")
 SHOW_ANSWERS = 4  # how many accepted answers to show after a wrong one
 
 # Your own mark on a translation (ADR 0012): the same words in every front end.
 GOT_THE_GIST = Verdict(correct=True, reason="you got the gist", source="self")
+SAID_IT = Verdict(correct=True, reason="you said it right", source="self")
 MISSED_IT = Verdict(correct=False, reason="you missed it", source="self")
 NOT_MARKED = Verdict(correct=False, reason="not marked", source="not_checked")
 GIST_QUESTION = "Did you get the gist?"
+SAID_IT_QUESTION = "Did you say it right?"  # English -> pinyin sentences
 NO_SENTENCE = "no example sentence yet for this word"
 
 
@@ -106,7 +134,7 @@ class QuizOptions:
     seed: int | None = None
     judge: bool = True  # ask Claude about answers the list misses
     live: bool = True  # new sentences from Claude as you play
-    save: bool = True  # save answers + boxes, deal due words first
+    save: bool = True  # save answers + boxes; missed words come up more (ADR 0017)
 
 
 @dataclass(frozen=True)
@@ -282,14 +310,46 @@ class SentencePart:
             return [sentence.hanzi, sentence.pinyin]
         return [sentence.hanzi]
 
+    @property
+    def producing(self) -> bool:
+        """English -> pinyin (ADR 0018): the English is the question, the pinyin the
+        answer. Otherwise the sentence is shown and its English is the answer."""
+        return "sentence_english" in self.fields
+
+    @property
+    def mark_question(self) -> str:
+        """What your own mark answers, when nobody else could check."""
+        return SAID_IT_QUESTION if self.producing else GIST_QUESTION
+
+    @property
+    def yes_mark(self) -> Verdict:
+        """Your own "yes"."""
+        return SAID_IT if self.producing else GOT_THE_GIST
+
     def translate(self, question: Question) -> Question | None:
         """The engine's `prepare` for the translate modes: the word's question becomes
-        its sentence's, with the English as the answer. No usable sentence = skip."""
+        its sentence's, with the English as the answer (or, producing, the English as
+        the question and every way to type its pinyin as the answers). No usable
+        sentence = skip."""
         self.skipped = None
         sentence = self.fetch(question)
-        if sentence is None or not clean(sentence.english, SETTINGS):
+        usable = sentence is not None and clean(sentence.english, SETTINGS)
+        forms = (
+            sentence_forms(sentence.pinyin, sentence.hanzi)
+            if usable and self.producing
+            else []
+        )
+        if not usable or (self.producing and not forms):
             self.skipped = next(iter(question.shown.values()))
             return None
+        assert sentence is not None  # for the type checker: usable says so
+        if self.producing:
+            return Question(
+                card_id=question.card_id,
+                mode=question.mode,
+                shown={"sentence_english": sentence.english},
+                accepted_answers=forms,
+            )
         shown = {"sentence": sentence.hanzi}
         if "sentence_pinyin" in self.fields:
             shown["sentence_pinyin"] = sentence.pinyin
@@ -302,11 +362,17 @@ class SentencePart:
 
     def after_translation(self) -> list[str]:
         """After a translation: the English (unless shown), the pinyin if it was
-        hidden, and the word the sentence was for."""
+        hidden, and the word the sentence was for. Producing: the characters and the
+        pinyin (unless shown for your own mark), then the word."""
         if self.current is None:
             return []
-        lines = [] if self.revealed else [f"= {self.current.english}"]
-        if "sentence_pinyin" not in self.fields:
+        if self.producing:
+            lines = [self.current.hanzi]
+            if not self.revealed:
+                lines.append(self.current.pinyin)
+        else:
+            lines = [] if self.revealed else [f"= {self.current.english}"]
+        if "sentence_pinyin" not in self.fields and not self.producing:
             lines.append(self.current.pinyin)
         card = self.cards.get(self.questions[self.at - 1].card_id)
         if card is not None:
@@ -416,7 +482,7 @@ class HskQuiz:
 
     questions: list[Question]
     mode: Mode  # the mode as chosen (its skill, where its answer comes from)
-    translating: bool  # whole sentences: the answer is the sentence's English
+    translating: bool  # whole sentences (the English, or producing: its pinyin)
     settings: GradeSettings
     judge: Judge | None  # Claude (word or gist rubric), or None when it's off
     sentences: SentencePart  # in the question, or (other word modes) after it
@@ -442,6 +508,19 @@ class HskQuiz:
         )
 
 
+def _first_answer_only(judge: Judge) -> Judge:
+    """The judge, shown only the bank's own pinyin: the other accepted spellings of a
+    sentence (tone numbers, no tones, v for ü...) are noise to Claude."""
+
+    def judged(question: Question, typed: str) -> Verdict:
+        short = question.model_copy(
+            update={"accepted_answers": question.accepted_answers[:1]}
+        )
+        return judge(short, typed)
+
+    return judged
+
+
 def build_quiz(
     options: QuizOptions,
     files: QuizFiles,
@@ -450,7 +529,7 @@ def build_quiz(
     before_asking: Callable[[], None] | None = None,
     before_writing: Callable[[], None] | None = None,
 ) -> HskQuiz:
-    """Load the cards, deal the deck (due words first), and set up the judge, the
+    """Load the cards, deal the deck (a weighted draw, ADR 0017), and set up the judge, the
     sentence part and saving. Raises SetupError with the lines to show.
 
     `judge_class` is the judge to build (a fake in tests); `before_asking` /
@@ -478,8 +557,11 @@ def build_quiz(
     on_card = [f for f in wanted.show if f not in from_bank] or ["hanzi"]
     shown = Mode(name=wanted.name, show=on_card, skill=wanted.skill)
     recalling = wanted.answer_from == "field"  # English -> pinyin (ADR 0016)
+    producing = "sentence_english" in from_bank  # a whole sentence (ADR 0018)
     settings = SETTINGS
-    if translating:
+    if producing:
+        settings = RECALL_SETTINGS
+    elif translating:
         settings = TRANSLATE_SETTINGS
     elif recalling:
         settings = RECALL_SETTINGS
@@ -563,7 +645,17 @@ def build_quiz(
         raise SetupError(f"Can't read the quiz files: {err}") from err
 
     judge: Judge | None = None
-    if options.judge and translating:
+    if options.judge and producing:
+        judge = _first_answer_only(
+            judge_class(
+                SENTENCE_PINYIN_SUBJECT,
+                cache_file=files.judge_cache,
+                before_asking=before_asking,
+                rubric=SENTENCE_PINYIN_RUBRIC,
+                max_chars=SENTENCE_PINYIN_MAX_CHARS,
+            )
+        )
+    elif options.judge and translating:
         judge = judge_class(
             TRANSLATE_SUBJECT,
             cache_file=files.judge_cache,
