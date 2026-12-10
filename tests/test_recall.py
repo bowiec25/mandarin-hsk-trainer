@@ -135,14 +135,39 @@ def test_wrong_pinyin_does_not_count(typed):
 
 
 def test_yi_and_bu_count_with_their_spoken_tones():
-    tea = ("wǒ bù hē chá, wǒ yào yī bēi shuǐ。", "我不喝茶，我要一杯水。")
-    for typed in [
-        "wo3 bu2 he1 cha2 wo3 yao4 yi4 bei1 shui3",
-        "wǒ bú hē chá wǒ yào yì bēi shuǐ",
-    ]:
-        assert says(typed, tea), typed
-    assert says("wo3 bu4 he1 cha2 wo3 yao4 yi1 bei1 shui3", tea)  # dictionary tones
-    assert not says("wo3 bu3 he1 cha2 wo3 yao4 yi1 bei1 shui3", tea)
+    tea = ("wǒ bù shì lǎo shī, wǒ yào yī bēi shuǐ。", "我不是老师，我要一杯水。")
+    assert says("wo3 bu2 shi4 lao3 shi1 wo3 yao4 yi4 bei1 shui3", tea)  # spoken
+    assert says("wǒ bú shì lǎo shī wǒ yào yì bēi shuǐ", tea)
+    assert says("wo3 bu4 shi4 lao3 shi1 wo3 yao4 yi1 bei1 shui3", tea)  # dictionary
+    assert not says("wo3 bu3 shi4 lao3 shi1 wo3 yao4 yi1 bei1 shui3", tea)
+    assert not says(
+        "wo3 bu4 shi4 lao3 shi1 wo3 yao4 yi2 bei1 shui3", tea
+    )  # yí: 4th only
+
+
+@pytest.mark.parametrize(
+    ("sentence", "wrong"),
+    [
+        (("wǒ bù hē chá。", "我不喝茶。"), "wo3 bu2 he1 cha2"),  # bú only before a 4th
+        (("wǒ bù hǎo。", "我不好。"), "wǒ bú hǎo"),
+        (("wǒ shì dì yī gè。", "我是第一个。"), "wo3 shi4 di4 yi2 ge4"),  # ordinal: yī
+        (
+            ("jīn tiān shì yī yuè yī rì。", "今天是一月一日。"),
+            "jin1 tian1 shi4 yi4 yue4 yi2 ri4",
+        ),
+    ],
+)
+def test_spoken_tones_only_where_speech_changes_them(sentence, wrong):
+    """Code review, 2026-12-10: the first version accepted bú / yí everywhere."""
+    assert not says(wrong, sentence)
+
+
+def test_yi_ge_with_a_neutral_ge_counts():
+    friend = ("wǒ yǒu yī gè péng you。", "我有一个朋友。")
+    assert says("wǒ yǒu yí ge péng you", friend)
+    assert says("wo3 you3 yi2 ge peng2 you", friend)
+    assert says("wo3 you3 yi2 ge5 peng2 you5", friend)
+    assert says("wǒ yǒu yí gè péng you", friend)
 
 
 def test_u_umlaut_can_be_typed_as_v():
@@ -158,8 +183,8 @@ def test_half_toned_answers_are_left_to_the_judge():
 
 
 def test_the_list_stays_short_for_long_sentences():
-    long = " ".join(["yī", "bù"] * 10)  # 20 tone-change syllables
-    assert len(sentence_forms(long, "一不" * 10)) < 200
+    long = " ".join(["bù", "shì"] * 10)  # 10 tone-change syllables
+    assert len(sentence_forms(long, "不是" * 10)) < 200
 
 
 def test_spoken_tones_only_for_yi_and_bu_themselves():
@@ -174,6 +199,7 @@ def test_spoken_tones_left_out_when_characters_dont_line_up():
     forms = sentence_forms("nǎr yǒu yī gè", "哪儿有一个")
     assert "nar3 you3 yi2 ge4" not in forms
     assert "nar3 you3 yi1 ge4" in forms
+    assert sentence_forms("nǎr yǒu yī gè", "") != []  # no characters: still works
 
 
 def test_no_syllables_no_forms():
