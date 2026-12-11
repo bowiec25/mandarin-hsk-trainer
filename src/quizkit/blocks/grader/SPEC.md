@@ -38,10 +38,11 @@ grade(answer, accepted, settings=None) -> Grade  # None = GradeSettings()
 - `one_typo_from: int = 4` (answers this long or longer allow 1 typo; must be ≥ 1)
 - `two_typos_from: int = 8` (answers this long or longer allow 2 typos; must be > `one_typo_from`)
 - `ignore_leading: tuple[str, ...] = ("to", "a", "an", "the")` (a tuple, so frozen settings truly can't change)
+- `fold: Callable[[str], str] | None = None`: a function run on the typed answer **and** on every accepted answer before the clean-up, so a quiz can say what doesn't count without the grader knowing its language. Example: a quiz where accents don't matter passes a function that drops them, and then `"cafe"` = `"café"` and `"café"` = `"cafè"`. `None` = nothing extra. Typo lengths are counted after folding.
 
 Length is counted on the **clean accepted answer** (after normalising), not on what was typed: all its characters, spaces between words included ("ice cream" = 9).
 
-**"Clean" text** means fully normalised: NFKC, casefolded, apostrophes (`' ’ ‘ ʼ` and backtick) and dots inside abbreviations deleted (`"one's"` → `"ones"`, `"p.m."` → `"pm"`), other punctuation turned into spaces, spaces collapsed, one leading ignored word removed **only when more words follow**. `"Love!"` and `"to love"` both become `"love"`, but a lone `"to"` stays `"to"` (real case: 给 has the meaning "to"). An accepted answer that is empty once clean (e.g. `"!!!"`) is dropped.
+**"Clean" text** means fully normalised: `fold` first (if set), then NFKC, casefolded, apostrophes (`' ’ ‘ ʼ` and backtick) and dots inside abbreviations deleted (`"one's"` → `"ones"`, `"p.m."` → `"pm"`), other punctuation turned into spaces, spaces collapsed, one leading ignored word removed **only when more words follow**. `"Love!"` and `"to love"` both become `"love"`, but a lone `"to"` stays `"to"` (real case: 给 has the meaning "to"). An accepted answer that is empty once clean (e.g. `"!!!"`) is dropped.
 
 ## Outputs
 One `Grade` (pydantic, frozen), returned in memory. Nothing is saved to a file. `matched` and `expected` hold **clean** text (see Inputs); `expected` keeps first-seen order.
@@ -69,6 +70,9 @@ One `Grade` (pydantic, frozen), returned in memory. Nothing is saved to a file. 
 | Same letters, different spacing or hyphens (`"email"` vs `"e-mail"`, `"icecream"` vs `"ice cream"`) | Counts as an **exact** match (spaces are ignored for the exact check), not a typo |
 | Several answers clean to the same text | Listed **once** in `expected` |
 | Odd characters (Chinese typed, "café", full-width letters) | Normalised (Unicode NFKC) and compared, no crash |
+| `fold` blanks every accepted answer (e.g. `fold=lambda s: ""`) | **Raises `ValueError`**, the same data-bug rule as above |
+| `fold` blanks only the typed answer | Marks it **wrong**, like a blank answer, no crash |
+| `fold` itself raises an error | Passed straight up, not caught: a broken fold is a bug in the quiz that passed it |
 | Settings out of range (e.g. -1 typos) | pydantic **rejects** them when created |
 
 ## How to test
@@ -79,6 +83,8 @@ Automatic tests in `tests/blocks/test_grader.py` (English and toy data only, to 
 - **Unusable answers:** empty `accepted`, or all answers empty once clean → `ValueError`
 - **Exact match beats typo match**; `expected` has no duplicates
 - **Custom settings** (e.g. 0 typos) are respected; invalid settings are rejected
+- **`fold` failure modes:** a fold that blanks every accepted answer raises `ValueError`; one that blanks only the typed answer marks it wrong; an error inside fold is passed up
+- **`fold`** runs on both sides: with an accent-dropping fold, `"cafe"` passes for `["café"]` and `"cafè"` for `["café"]`; without it, `"cafe"` is a typo match, not exact; `matched` and `expected` hold folded text
 - **Contract test:** folder parts exist and `BLOCK_SPEC` matches this SPEC
 
 Manual check: none here; the real feel is checked in the M3 Step 6 play-test.

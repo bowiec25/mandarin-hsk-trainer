@@ -28,6 +28,25 @@ def _split_tone(syllable: str) -> tuple[str, str]:
     return unicodedata.normalize("NFC", "".join(letters)), tone
 
 
+_TONE_NUMBER = re.compile(r"(?<=[a-zü])[0-5]")
+_SPACING_TONES = dict.fromkeys(map(ord, "ˉˊˇˋ˙"))  # what pinyin / zhuyin keyboards type
+_UMLAUT = "\u0308"  # the dots of ü: a letter, not a tone
+
+
+def toneless(text: str) -> str:
+    """Pinyin with its tones dropped, in any form (ADR 0019: a tone never makes an
+    answer wrong): marks, look-alikes (ă), spacing marks (ˇ) and numbers, also
+    full-width ones (１): "Gāo xìng" -> "gao xing", "gao1xing4" -> "gaoxing".
+    The dots of ü stay. The grader runs it on both sides (RECALL_SETTINGS.fold)."""
+    text = unicodedata.normalize("NFKC", text).translate(_SPACING_TONES)
+    text = "".join(
+        ch
+        for ch in unicodedata.normalize("NFD", text)
+        if not unicodedata.combining(ch) or ch == _UMLAUT
+    )
+    return _TONE_NUMBER.sub("", unicodedata.normalize("NFC", text).lower())
+
+
 def readings(card: Card) -> list[str]:
     """The card's readings, without capital-letter copies (surnames), the usual one
     first: "yǐn / tīng" -> ["tīng", "yǐn"]."""
@@ -54,8 +73,8 @@ def _syllable_forms(syllable: str) -> list[str]:
 
 
 def typed_forms(reading: str) -> list[str]:
-    """Every accepted way to type a reading. Tones are optional, syllable by syllable;
-    a tone you do type must be right. (The grader ignores spaces and capitals.)"""
+    """Every accepted way to type a reading: tone marks, numbers or none, ü as ü or v.
+    (The grader also ignores spaces, capitals and, with RECALL_SETTINGS, the tones.)"""
     return [" ".join(p) for p in product(*map(_syllable_forms, reading.split()))]
 
 
@@ -81,12 +100,20 @@ def recall_cards(cards: list[Card], everyone: list[Card]) -> list[Card]:
     ]
 
 
+# Words that mean the same but share only one shown meaning (二 "two, 2"; 两 "two,
+# both, a couple of"), so the two-meanings rule below would miss them.
+SAME_MEANING = (frozenset("二两"),)
+
+
 def _fits(mine: str, other: str, english: dict[str, dict[str, None]]) -> bool:
     """Could the same English mean both words (happy: 高兴, 开心)? At least two of the
-    shown meanings in common. The same first meaning alone isn't enough: "time" is
-    时候 (a moment) and 次 (three times), so 次 would pass for 时候."""
+    shown meanings in common, or a pair in SAME_MEANING. The same first meaning alone
+    isn't enough: "time" is 时候 (a moment) and 次 (three times), so 次 would pass for
+    时候."""
     if mine == other:
         return False
+    if frozenset((mine, other)) in SAME_MEANING:
+        return True
     return len(english[mine].keys() & english[other].keys()) >= 2
 
 
@@ -153,8 +180,9 @@ def sentence_forms(pinyin: str, hanzi: str = "") -> list[str]:
     tones where speech changes them (see _spoken; only when `hanzi`, the characters,
     line up one per syllable, so each syllable's character is known; 哪儿 as "nǎr"
     doesn't). The first is the bank's own pinyin as written, punctuation and all
-    (shown to mark against; the grader ignores punctuation). Tones are all or nothing here: a half-toned answer goes to the judge (or your own mark),
-    as listing every mix would run to millions for a long sentence."""
+    (shown to mark against; the grader ignores punctuation). The grader drops the tones
+    from both sides (RECALL_SETTINGS.fold, ADR 0019), so a half-toned or wrong-toned
+    answer still matches."""
     syllables = sentence_syllables(pinyin)
     if not syllables:
         return []

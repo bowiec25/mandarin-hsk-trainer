@@ -29,7 +29,13 @@ from hsk_trainer.blocks.sentence_writer import (
     SentenceFileError,
 )
 from hsk_trainer.modes import HSK_MODES
-from hsk_trainer.recall import readings, recall_cards, sentence_forms, typed_forms
+from hsk_trainer.recall import (
+    readings,
+    recall_cards,
+    sentence_forms,
+    toneless,
+    typed_forms,
+)
 from quizkit.blocks.deck_builder import build_deck
 from quizkit.blocks.engine import Attempt, QuizResult, QuizSession
 from quizkit.blocks.grader import GradeSettings, clean, grade
@@ -56,7 +62,9 @@ MISSED_WEIGHT = 3.0
 # ("I don't like" -> "I do like"); near-misses go to the gist judge instead.
 TRANSLATE_SETTINGS = GradeSettings(allow_typos=False)
 # Pinyin: one letter makes another word, and "an" is a syllable, not an article.
-RECALL_SETTINGS = GradeSettings(allow_typos=False, ignore_leading=())
+# Tones never make an answer wrong (user, 2026-12-11: "I don't care about tones,
+# don't want to be wrong on tones"; ADR 0019): they're dropped from both sides.
+RECALL_SETTINGS = GradeSettings(allow_typos=False, ignore_leading=(), fold=toneless)
 # The only HSK part of the judge: what the quiz is about (ADR 0007).
 JUDGE_SUBJECT = (
     "Chinese vocabulary for learners of HSK 3.0, bands 1-3. The learner sees a "
@@ -77,14 +85,13 @@ SENTENCE_PINYIN_RUBRIC = """\
 would a fair teacher accept it as a correct way to say the English in Mandarin?
 
 Accept:
-- the accepted answer with different spacing, or tones typed on only some syllables
-- tone marks or tone numbers (wo3), with ü typed as v or u where that is usual
+- the accepted answer with different spacing
+- any tones, right, wrong, partly typed or left out: tones never count here
+- ü typed as v or u where that is usual
 - a different but correct and natural Mandarin sentence with the same meaning: \
 other words, word order or measure words
-- the tone a word takes in speech (yí ge, bú shì)
 
 Reject:
-- any syllable with a wrong tone that the learner typed
 - a missing, extra or wrong word that changes or breaks the meaning
 - ungrammatical Mandarin, even if each word is right
 - English, characters instead of pinyin, or a copy of what was shown

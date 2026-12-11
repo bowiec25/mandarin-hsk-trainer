@@ -803,3 +803,12 @@ quiz_setup.py   shared: build a quiz, what to say about an answer, the stats num
 3. **Why not list every tone mix:** tones on some syllables but not others would mean 3 to the power of the syllable count (millions for a long sentence). Those answers go to the judge.
 4. **The judge gets its own rubric** (another correct, natural sentence counts; a wrong typed tone doesn't) and sees only the bank's pinyin. With `--no-judge` you mark yourself: "Did you say it right?".
 5. **Worked in a second git worktree** (`../hsk-sentence-pinyin`), so the earlier branch stayed frozen while `/code-review` read it.6. **Code review (`/code-review`, 2 findings, both fixed):** the spoken-tone leeway accepted bú and yí everywhere (`bú hǎo`, `dì yí gè`), which would teach wrong tones; it now follows the real rules (不 → bú only before a 4th tone; 一 → yí before a 4th, yì before 1–3, unchanged in 第一, numbers and dates). And the ADR's own example `yí ge` failed, because the bank writes 个 as gè; a neutral ge now counts.
+
+## After v1: tones never count (2026-12-11, ADR 0019)
+
+**In plain words:** in the pinyin modes, tones no longer count. "gao2xing4" for 高兴 (gāo xìng) is right; so is a sentence with tones on only some words. The right tones are still shown after each answer.
+1. **Why:** you were asked about two open calls (二/两, and half-toned sentences going to the judge) and answered: "I don't care about tones, don't want to be wrong on tones".
+2. **How:** the generic grader (`quizkit`) got one new setting, `fold`: a function run on both your answer and the accepted answers before comparing. Like taking the accents off both words before checking a French answer: the grader doesn't need to know French. HSK passes `toneless`, which drops tone marks and numbers but keeps ü's dots.
+3. **The judge** (for other right wordings of a sentence) was told tones never count.
+4. **二 and 两** now count for each other: they share only the meaning "two", so the two-meanings rule missed them. A one-pair exception list, not a looser rule (a looser one let 次 pass for 时候).
+5. **Block loop:** the test-writer added 11 grader tests from the SPEC; older tests that said "a wrong tone is wrong" were turned round.

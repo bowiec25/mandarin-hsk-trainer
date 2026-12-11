@@ -61,15 +61,15 @@ def mode_hint(name: str) -> str:
     """What you'll type in this mode, in one line."""
     if name == "english_pinyin_sentence":
         return (
-            "You'll type the whole sentence in pinyin. Tones are optional (all or "
-            "none), but a tone you type must be right. ü = v. Another right way to "
+            "You'll type the whole sentence in pinyin. Tones never count: type them "
+            "or not, a wrong tone isn't marked wrong. ü = v. Another right way to "
             "say it counts too."
         )
     if HSK_MODES[name].answer_from == "sentence":
         return "You'll type what the whole sentence means in English."
     if HSK_MODES[name].answer_from == "field":
         return (
-            "You'll type the word's pinyin. Tones are optional: gaoxing, gao1xing4 "
-            "and gāo xìng all count, but a tone you type must be right. ü = v."
+            "You'll type the word's pinyin. Tones never count: gaoxing, gao1xing4 "
+            "and gáo xīng are all right. ü = v."
         )
     return "You'll type the word's meaning in English (any sentence is a hint)."
