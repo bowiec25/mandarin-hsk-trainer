@@ -595,7 +595,7 @@ def test_char_mode_without_a_sentence_says_so_and_goes_on(tmp_path):
 
 @pytest.mark.parametrize(
     ("typed", "right"),
-    [("baba", True), ("ba4 ba", True), ("bà ba", True), ("ba3ba", False), ("", False)],
+    [("baba", True), ("ba4 ba", True), ("bà ba", True), ("ba3ba", True), ("", False)],
 )
 def test_english_to_pinyin_plays(tmp_path, typed, right):
     _, out = play_sentences(
@@ -1249,8 +1249,15 @@ def test_producing_shows_the_english_and_hides_the_chinese_until_after(tmp_path)
     assert "Type each sentence in pinyin" in out
 
 
-def test_producing_a_wrong_tone_goes_to_your_own_mark(tmp_path):
-    _, out = play_producing(tmp_path, "wo3 ba4 ba shi4 yi2 sheng1\nn\n")
+def test_producing_a_wrong_tone_counts(tmp_path):
+    """ADR 0019: tones never make an answer wrong."""
+    _, out = play_producing(tmp_path, "wo3 ba4 ba shi4 yi2 sheng1\n")
+    assert "Score: 1/1" in out
+    assert "Did you say it right?" not in out
+
+
+def test_producing_another_word_goes_to_your_own_mark(tmp_path):
+    _, out = play_producing(tmp_path, "wo baba shi laoshi\nn\n")
     assert "Did you say it right? (y/n)" in out
     assert "gist" not in out.lower()
     assert f"= {SENTENCE[1]}" in out  # the pinyin as written, to mark against

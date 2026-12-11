@@ -249,11 +249,11 @@ def quiz(
         )
     task = "Type the meaning in English"
     if hsk.sentences.producing:
-        task = "Type each sentence in pinyin (tones optional, all or none; ü = v)"
+        task = "Type each sentence in pinyin (tones never count; ü = v)"
     elif hsk.translating:
         task = "Type what each sentence means in English"
     elif hsk.mode.answer_from == "field":
-        task = "Type the pinyin (tones optional: gaoxing, gao1xing4, gāo xìng; ü = v)"
+        task = "Type the pinyin (tones never count; ü = v)"
     print(f"Band {band}, {len(questions)} words. {task}; Ctrl-C stops.")
 
     # run_quiz treats Ctrl-C anywhere in its loop as a quit, so the score is kept.

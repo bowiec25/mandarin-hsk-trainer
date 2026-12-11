@@ -32,6 +32,8 @@ def right(card, typed):
         ("安静", "an jing"),
         ("听", "ting1"),
         ("还", "hai2"),
+        ("高兴", "gao2xing4"),  # a wrong tone never counts against you (ADR 0019)
+        ("高兴", "gáo xīng"),
     ],
 )
 def test_ways_to_type_it(recall, word, typed):
@@ -41,7 +43,6 @@ def test_ways_to_type_it(recall, word, typed):
 @pytest.mark.parametrize(
     ("word", "typed"),
     [
-        ("高兴", "gao2xing4"),  # a tone you type must be right
         ("高兴", "gaoxin"),  # no typo forgiveness: another syllable
         ("安静", "jing"),  # "an" is a syllable, not the English article
         ("绿茶", "lucha"),
@@ -77,6 +78,27 @@ def test_a_word_that_fits_the_same_english_counts(recall):
     assert recall["绿茶"].fields["also"] == ""
 
 
+def test_er_and_liang_both_count_for_two(recall):
+    """User, 2026-12-11: they share only "two", so the two-meanings rule missed them."""
+    assert right(recall["二"], "liang3")
+    assert right(recall["两"], "er4")
+
+
+def test_toneless_drops_marks_and_numbers_but_keeps_u_umlaut():
+    assert toneless("Gāo xìng") == "gao xing"
+    assert toneless("gao1xing4 ba5") == "gaoxing ba"
+    assert toneless("lǜ") == "lü"
+
+
+@pytest.mark.parametrize(
+    "typed", ["gao１xing４", "găo xìng", "gaˉo xiˋng", "gāo xi\u0307ng"]
+)
+def test_tones_in_any_form_never_count(recall, typed):
+    """Code review, 2026-12-11: full-width numbers (keyboards), the breve look-alike
+    and spacing tone marks used to slip through as wrong."""
+    assert right(recall["高兴"], typed)
+
+
 @pytest.mark.parametrize(
     ("word", "other"), [("时候", "次"), ("时候", "遍"), ("冷", "感冒")]
 )
@@ -87,7 +109,7 @@ def test_the_same_first_meaning_alone_is_not_a_synonym(recall, word, other):
 
 
 # -- whole sentences (ADR 0018) ----------------------------------------------------
-from hsk_trainer.recall import sentence_forms, sentence_syllables
+from hsk_trainer.recall import sentence_forms, sentence_syllables, toneless
 
 DAD = ("wǒ bà ba shì yī shēng。", "我爸爸是医生。")
 
@@ -109,6 +131,9 @@ def test_the_banks_own_pinyin_comes_first():
     "typed",
     [
         "wǒ bà ba shì yī shēng",
+        "wǒ bà ba shì yí shēng",  # a wrong tone never counts against you (ADR 0019)
+        "wo3 ba4 ba shi4 yi2 sheng1",
+        "wo3 baba shi yisheng",  # tones on some syllables only
         "wǒ bàba shì yīshēng.",  # spacing and punctuation don't matter
         "wo baba shi yisheng",  # no tones
         "wo3 ba4 ba shi4 yi1 sheng1",  # tone numbers, neutral left bare
@@ -123,8 +148,6 @@ def test_ways_to_type_a_sentence_count(typed):
 @pytest.mark.parametrize(
     "typed",
     [
-        "wǒ bà ba shì yí shēng",  # a typed tone must be right (医 is yī)
-        "wo3 ba4 ba shi4 yi2 sheng1",
         "wo baba shi laoshi",  # another word: wrong (the judge may still say ok)
         "wo baba shi",  # missing words
         "我爸爸是医生",  # characters, not pinyin
@@ -139,27 +162,6 @@ def test_yi_and_bu_count_with_their_spoken_tones():
     assert says("wo3 bu2 shi4 lao3 shi1 wo3 yao4 yi4 bei1 shui3", tea)  # spoken
     assert says("wǒ bú shì lǎo shī wǒ yào yì bēi shuǐ", tea)
     assert says("wo3 bu4 shi4 lao3 shi1 wo3 yao4 yi1 bei1 shui3", tea)  # dictionary
-    assert not says("wo3 bu3 shi4 lao3 shi1 wo3 yao4 yi1 bei1 shui3", tea)
-    assert not says(
-        "wo3 bu4 shi4 lao3 shi1 wo3 yao4 yi2 bei1 shui3", tea
-    )  # yí: 4th only
-
-
-@pytest.mark.parametrize(
-    ("sentence", "wrong"),
-    [
-        (("wǒ bù hē chá。", "我不喝茶。"), "wo3 bu2 he1 cha2"),  # bú only before a 4th
-        (("wǒ bù hǎo。", "我不好。"), "wǒ bú hǎo"),
-        (("wǒ shì dì yī gè。", "我是第一个。"), "wo3 shi4 di4 yi2 ge4"),  # ordinal: yī
-        (
-            ("jīn tiān shì yī yuè yī rì。", "今天是一月一日。"),
-            "jin1 tian1 shi4 yi4 yue4 yi2 ri4",
-        ),
-    ],
-)
-def test_spoken_tones_only_where_speech_changes_them(sentence, wrong):
-    """Code review, 2026-12-10: the first version accepted bú / yí everywhere."""
-    assert not says(wrong, sentence)
 
 
 def test_yi_ge_with_a_neutral_ge_counts():
@@ -177,9 +179,9 @@ def test_u_umlaut_can_be_typed_as_v():
     assert says("lv cha", green)
 
 
-def test_half_toned_answers_are_left_to_the_judge():
-    """All or nothing: listing every mix would explode for long sentences."""
-    assert not says("wǒ baba shi yisheng")
+def test_half_toned_answers_count():
+    """ADR 0019: the grader drops tones from both sides, so any mix matches."""
+    assert says("wǒ baba shi yisheng")
 
 
 def test_the_list_stays_short_for_long_sentences():
@@ -188,9 +190,10 @@ def test_the_list_stays_short_for_long_sentences():
 
 
 def test_spoken_tones_only_for_yi_and_bu_themselves():
-    """医 is always yī: yí there is a wrong tone, not 一 changing in speech."""
-    assert not says("wo3 ba4 ba shi4 yi2 sheng1")
-    assert not says("wǒ bà ba shì yì shēng")
+    """医 is always yī: yí there isn't 一 changing in speech, so it isn't listed (the
+    grader still accepts it, as tones never count: ADR 0019)."""
+    assert "wo3 ba4 ba shi4 yi2 sheng1" not in sentence_forms(*DAD)
+    assert says("wo3 ba4 ba shi4 yi2 sheng1")
 
 
 def test_spoken_tones_left_out_when_characters_dont_line_up():

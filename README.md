@@ -8,10 +8,10 @@ A vocab trainer for **HSK 3.0, bands 1–3** (2026 revised syllabus, 978 words).
 | `char_pinyin` | 汉字 + pinyin | the word's meaning |
 | `char_sentence` | 汉字 + an example sentence | the word's meaning |
 | `full` | 汉字 + pinyin + sentence + its pinyin | the word's meaning |
-| `english_pinyin` | the English | the pinyin (tones optional) |
+| `english_pinyin` | the English | the pinyin (tones never count) |
 | `translate` | a Chinese sentence | what it means (the gist is enough) |
 | `translate_pinyin` | a Chinese sentence + pinyin | what it means |
-| `english_pinyin_sentence` | an English sentence | the whole sentence in pinyin (tones optional; another right wording counts) |
+| `english_pinyin_sentence` | an English sentence | the whole sentence in pinyin (tones never count; another right wording counts) |
 
 After every word answer you see the rest: the pinyin and the word in a sentence.
 

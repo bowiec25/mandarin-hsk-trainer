@@ -1,5 +1,6 @@
 """Tests for the grader block: contract (ID card + SPEC) and behaviour (from SPEC.md)."""
 
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -295,3 +296,99 @@ def test_grade_is_frozen():
     result = grade("love", ["love"])
     with pytest.raises(ValidationError):
         result.correct = False
+
+
+# fold: a quiz-supplied function run on both sides before clean-up
+
+
+def drop_accents(text: str) -> str:
+    """Toy fold for a quiz where accents don't count: 'café' -> 'cafe'."""
+    decomposed = unicodedata.normalize("NFD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def test_fold_default_is_none():
+    assert block.GradeSettings().fold is None
+
+
+def test_fold_runs_on_typed_answer_and_every_accepted_answer():
+    seen = []
+
+    def recording_fold(text):
+        seen.append(text)
+        return text
+
+    grade(
+        "hate",
+        ["to love", "to like"],
+        settings=block.GradeSettings(fold=recording_fold),
+    )
+    assert "hate" in seen
+    assert "to love" in seen
+    assert "to like" in seen
+
+
+@pytest.mark.parametrize("answer", ["cafe", "café", "cafè", "CAFÉ"])
+def test_accent_dropping_fold_makes_exact_matches(answer):
+    settings = block.GradeSettings(fold=drop_accents)
+    result = grade(answer, ["café"], settings=settings)
+    assert result.correct is True
+    assert result.typo is False
+
+
+def test_without_fold_missing_accent_is_only_a_typo_match():
+    result = grade("cafe", ["café"])
+    assert result.correct is True
+    assert result.typo is True
+
+
+def test_fold_matched_and_expected_hold_folded_text():
+    settings = block.GradeSettings(fold=drop_accents)
+    result = grade("cafe", ["café", "Crème brûlée"], settings=settings)
+    assert result.matched == "cafe"
+    assert result.expected == ["cafe", "creme brulee"]
+
+
+def test_fold_runs_before_clean_up():
+    """Fold output is still cleaned: case, punctuation and leading words."""
+    settings = block.GradeSettings(fold=lambda s: s.replace("#", "!"))
+    result = grade("LOVE#", ["to love"], settings=settings)
+    assert result.correct is True
+    assert result.matched == "love"
+
+
+def test_typo_lengths_are_counted_after_folding():
+    """'qat' is 3 letters (strict), but folds to 'kwat' (4): 1 typo allowed."""
+    settings = block.GradeSettings(fold=lambda s: s.replace("q", "kw"))
+    result = grade("kwot", ["qat"], settings=settings)
+    assert result.correct is True
+    assert result.typo is True
+    assert result.matched == "kwat"
+    assert grade("kwot", ["qat"]).correct is False  # no fold: 3 letters, strict
+
+
+def test_settings_with_fold_stay_frozen():
+    settings = block.GradeSettings(fold=drop_accents)
+    with pytest.raises(ValidationError):
+        settings.fold = None
+
+
+# --- fold failure modes (block-reviewer, 2026-12-11) ---------------------------------
+
+
+def test_fold_that_blanks_every_accepted_answer_raises():
+    with pytest.raises(ValueError):
+        block.grade("love", ["love", "like"], block.GradeSettings(fold=lambda s: ""))
+
+
+def test_fold_that_blanks_only_the_typed_answer_marks_it_wrong():
+    settings = block.GradeSettings(fold=lambda s: "" if s == "xxx" else s)
+    assert block.grade("xxx", ["love"], settings).correct is False
+
+
+def test_an_error_inside_fold_is_passed_up():
+    def broken(_: str) -> str:
+        raise RuntimeError("bad fold")
+
+    with pytest.raises(RuntimeError, match="bad fold"):
+        block.grade("love", ["love"], block.GradeSettings(fold=broken))

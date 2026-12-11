@@ -7,6 +7,7 @@ live here; a quiz passes answers that are already typeable (ADR 0006).
 
 import re
 import unicodedata
+from collections.abc import Callable
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from rapidfuzz.distance import OSA
@@ -35,6 +36,9 @@ class GradeSettings(BaseModel):
     one_typo_from: int = Field(default=4, ge=1)
     two_typos_from: int = 8
     ignore_leading: tuple[str, ...] = ("to", "a", "an", "the")
+    # Applied to the answer and every accepted answer before anything else, so a quiz
+    # can say what doesn't count (e.g. drop accents). None = nothing extra.
+    fold: Callable[[str], str] | None = None
 
     @model_validator(mode="after")
     def two_after_one(self) -> "GradeSettings":
@@ -55,9 +59,12 @@ class Grade(BaseModel):
 
 
 def clean(text: str, settings: GradeSettings) -> str:
-    """Normalise text for comparing: NFKC, casefold, no punctuation, single spaces,
+    """Normalise text for comparing: settings.fold (if set), then NFKC, casefold, no
+    punctuation, single spaces,
     and one leading ignored word if more words follow ("to love" -> "love",
     but a lone "to" stays "to")."""
+    if settings.fold is not None:
+        text = settings.fold(text)
     text = unicodedata.normalize("NFKC", text).casefold()
     text = _INNER_DOTS.sub("", _APOSTROPHES.sub("", text))
     words = _PUNCTUATION.sub(" ", text).split()

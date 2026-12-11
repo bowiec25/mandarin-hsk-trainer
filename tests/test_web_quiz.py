@@ -283,7 +283,7 @@ def test_english_to_pinyin_has_its_own_boxes_and_no_judge(tmp_path):
     assert quiz.result.right and quiz.result.after[0] == "爱 (ài)"
     assert saved(quiz, "recall")["爱"].box == 2 and saved(quiz, "recognise") == {}
     quiz.next("爱")
-    quiz.submit("ba2", "八")  # the judge would have been asked: it isn't
+    quiz.submit("ma1", "八")  # the judge would have been asked: it isn't
     assert (quiz.result.headline, quiz.result.details) == ("❌ bā", [])
 
 
