@@ -966,19 +966,23 @@ def test_nothing_to_score_when_stopped_after_skips_too(tmp_path):
 # --- saving progress (ADR 0013) ---------------------------------------------------
 
 
-def _note(word: str, due: datetime, box: int = 3) -> BoxState:
+def _note(
+    word: str, due: datetime, box: int = 3, right: int = 2, wrong: int = 0
+) -> BoxState:
     return BoxState(
         card_id=word,
         skill="recognise",
         box=box,
         due=due,
         last_seen=due - timedelta(days=3),
-        right=2,
-        wrong=0,
+        right=right,
+        wrong=wrong,
     )
 
 
-def _store_with(path, word: str, due: datetime, box: int = 3) -> None:
+def _store_with(
+    path, word: str, due: datetime, box: int = 3, right: int = 2, wrong: int = 0
+) -> None:
     ProgressStore(path).record(
         AnswerRecord(
             at=due - timedelta(days=3),
@@ -989,7 +993,7 @@ def _store_with(path, word: str, due: datetime, box: int = 3) -> None:
             correct=True,
             decided_by="grader",
         ),
-        _note(word, due, box),
+        _note(word, due, box, right, wrong),
     )
 
 
@@ -1053,14 +1057,17 @@ def test_no_save_writes_nothing_and_shows_no_boxes_line(tmp_path):
     assert not db.exists()
 
 
-def test_missed_words_are_weighted_three_times_and_nothing_else(tmp_path, monkeypatch):
-    """ADR 0017: a word you missed (box 1) is 3x as likely; every other word, new or
-    known, counts the same. (The draw itself is tested in test_deck_builder.py.)"""
+def test_net_misses_are_weighted_slightly_and_nothing_else(tmp_path, monkeypatch):
+    """ADR 0020: 1 + 0.25 per net miss, at most 1.5x; a word right as often as wrong,
+    or never missed, counts the same as any other. (The draw itself is tested in
+    test_deck_builder.py.)"""
     from hsk_trainer import quiz_setup
 
     db = tmp_path / "mine.db"
-    _store_with(db, "爱", datetime.now(UTC), box=1)
+    _store_with(db, "爱", datetime.now(UTC), box=1, right=0, wrong=1)
     _store_with(db, "八", datetime.now(UTC) + timedelta(days=9), box=4)
+    _store_with(db, "爸爸", datetime.now(UTC), box=1, right=0, wrong=5)
+    _store_with(db, "杯子", datetime.now(UTC), box=2, right=1, wrong=1)
     given = {}
     real = quiz_setup.build_deck
 
@@ -1070,7 +1077,7 @@ def test_missed_words_are_weighted_three_times_and_nothing_else(tmp_path, monkey
 
     monkeypatch.setattr(quiz_setup, "build_deck", spy)
     play("--n", "3", "--seed", "1", "--progress", str(db))
-    assert given["weights"] == {"爱": 3.0}
+    assert given["weights"] == {"爱": 1.25, "爸爸": 1.5}
     assert "schedule" not in given
 
 

@@ -67,6 +67,7 @@
 - [x] **After v1: a random deck, skewed to misses** (2026-12-10, ADR 0017). Your ask: more variety, words you got right should come back. Each quiz is a random draw from the band; a word missed last time is 3x as likely. Boxes kept for stats. 1378 tests (after code-review fixes)
 - [x] **After v1: English → pinyin for whole sentences** (2026-12-10, ADR 0018). Your ask: the English → pinyin game for sentences too. New mode `english_pinyin_sentence` (code checks the bank's pinyin, the judge any other wording, own boxes). 1411 tests
 - [x] **After v1: tones never count** (2026-12-11, ADR 0019). Your call: "I don't care about tones, don't want to be wrong on tones". In both pinyin modes a wrong, partial or missing tone is fine (the generic grader's new `fold` setting drops tones from both sides). Also 二 and 两 now count for each other.
+- [x] **After v1: a slighter skew, by tally** (2026-12-14, ADR 0020). Your call: the longevity trainer's rule, capped: a word is 1 + 0.25 per net miss as likely, at most 1.5x (was 3x for a word missed last time).
 
 **Future (not v1):** moved to its own list, **`docs/FUTURE.md`** (smart "what's next" deck, mistake log, sentence translation, bands together, listening). Add new ideas there.
 
