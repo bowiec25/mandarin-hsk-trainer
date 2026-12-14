@@ -26,6 +26,7 @@
 | [0017](0017-weighted-random-deck.md) | A random deck from the whole band, a word you missed last time 3x as likely; boxes kept for stats only | Accepted |
 | [0018](0018-english-to-pinyin-sentences.md) | `english_pinyin_sentence`: see a sentence's English, type it in pinyin; code checks the bank's pinyin (tones all or none), the Claude judge any other wording; own boxes | Accepted |
 | [0019](0019-tones-never-count.md) | Tones never make a pinyin answer wrong (grader `fold` drops them from both sides); 二 and 两 count for each other | Accepted |
+| [0020](0020-slight-skew-by-tally.md) | The skew to missed words: 1 + 0.25 per net miss (wrong − right), at most 1.5x; replaces 0017's 3x for box 1 | Accepted |
 
 ## Template
 ```markdown

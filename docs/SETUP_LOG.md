@@ -812,3 +812,9 @@ quiz_setup.py   shared: build a quiz, what to say about an answer, the stats num
 3. **The judge** (for other right wordings of a sentence) was told tones never count.
 4. **二 and 两** now count for each other: they share only the meaning "two", so the two-meanings rule missed them. A one-pair exception list, not a looser rule (a looser one let 次 pass for 时候).
 5. **Block loop:** the test-writer added 11 grader tests from the SPEC; older tests that said "a wrong tone is wrong" were turned round.
+
+## After v1: a slighter skew, by tally (2026-12-14, ADR 0020)
+
+**In plain words:** a word you've missed more often than you've got right comes up a little more: 1.25x after one net miss, at most 1.5x. It used to be 3x for any word you missed last time, gone after one right answer.
+1. **Why:** you compared the two trainers and preferred the longevity one ("a running tally"), "but please cap it at like 0.5x". Both trainers now cap at 1.5x.
+2. **How:** `quiz_setup.miss_weights` reads the right/wrong counts the progress file already keeps. No new data, no block changed.

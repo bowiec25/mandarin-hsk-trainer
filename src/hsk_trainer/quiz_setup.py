@@ -41,7 +41,7 @@ from quizkit.blocks.engine import Attempt, QuizResult, QuizSession
 from quizkit.blocks.grader import GradeSettings, clean, grade
 from quizkit.blocks.judge import GIST_MAX_CHARS, GIST_RUBRIC, ClaudeJudge
 from quizkit.blocks.leitner import DEFAULT_RULE
-from quizkit.blocks.progress_store import ProgressFileError, ProgressStore
+from quizkit.blocks.progress_store import BoxState, ProgressFileError, ProgressStore
 from quizkit.files import load_cards
 from quizkit.models import Card, Judge, Question, Verdict
 from quizkit.modes import Mode
@@ -55,9 +55,23 @@ JUDGE_CACHE = ROOT / "data" / "judge_cache.jsonl"  # gitignored: verdicts, not s
 PROGRESS_FILE = ROOT / "data" / "progress.db"  # gitignored: your own progress
 RULE = DEFAULT_RULE  # the Leitner boxes: the quiz moves cards by it, stats shows it
 SETTINGS = GradeSettings()
-# How much likelier a word is to come up if you got it wrong last time (box 1). Every
-# other word, new or known, is equally likely: a random draw (ADR 0017).
-MISSED_WEIGHT = 3.0
+# A random draw, skewed slightly to words you miss more often than you get right
+# (ADR 0020, the longevity trainer's rule): weight 1 + MISS_STEP per net miss, at most
+# MAX_WEIGHT. Missed once: 1.25x; then right once: back to 1x; 2+ net misses: 1.5x.
+MISS_STEP = 0.25
+MAX_WEIGHT = 1.5
+
+
+def miss_weights(boxes: dict[str, BoxState]) -> dict[str, float]:
+    """The draw weights from your saved boxes: only words with more misses than rights
+    (every other word is weight 1)."""
+    return {
+        cid: min(MAX_WEIGHT, 1 + MISS_STEP * (b.wrong - b.right))
+        for cid, b in boxes.items()
+        if b.wrong > b.right
+    }
+
+
 # Sentences: no typo forgiveness. A 1-2 letter change can flip the meaning
 # ("I don't like" -> "I do like"); near-misses go to the gist judge instead.
 TRANSLATE_SETTINGS = GradeSettings(allow_typos=False)
@@ -586,13 +600,9 @@ def build_quiz(
             playable = recall_cards(playable, everyone)
         store: ProgressStore | None = None
         weights = None
-        if options.save and files.progress.exists():  # skewed to misses (ADR 0017)
+        if options.save and files.progress.exists():  # skewed to misses (ADR 0020)
             store = ProgressStore(files.progress)  # (a first quiz makes the file)
-            weights = {
-                cid: MISSED_WEIGHT
-                for cid, b in store.boxes(wanted.skill).items()
-                if b.box == 1
-            }
+            weights = miss_weights(store.boxes(wanted.skill))
         questions = build_deck(
             playable,
             shown,
